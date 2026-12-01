@@ -1,0 +1,42 @@
+{
+  "name": "grove-multirepo-herdr",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Project a Grove and its Trees into Herdr workspaces",
+  "license": "MIT",
+  "author": "KaxyotiK",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KaxyotiK/grove-multirepo-herdr.git"
+  },
+  "keywords": [
+    "herdr",
+    "grove",
+    "git-worktree",
+    "workspace",
+    "cli"
+  ],
+  "type": "module",
+  "bin": {
+    "grove-herdr": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test 'test/cli/*.test.ts'",
+    "verify": "npm run typecheck && npm run build && npm test",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "@types/node": "^24.0.0"
+  }
+}
