@@ -72,6 +72,7 @@ test('a customised layout and naming convention are followed', () => {
   assert.equal(m?.kind, 'tree');
   assert.equal(m?.repo, 'api');
   assert.equal(membership('/x/work/g1', custom)?.kind, 'root');
+  assert.equal(membership('/x/work/g1/web/scratch', custom), null, 'a {repo} path still needs a conventional Tree name');
   // The default shape means nothing under a workspace that does not use it.
   assert.equal(membership('/x/groves/g1/trees/g1@api', custom), null);
 });

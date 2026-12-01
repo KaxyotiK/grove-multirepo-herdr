@@ -26,6 +26,8 @@
   "files": [
     "dist",
     "mods",
+    "!mods/*/gpui-kit.d.ts",
+    "!mods/*/jsconfig.json",
     "README.md",
     "LICENSE"
   ],

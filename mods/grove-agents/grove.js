@@ -96,7 +96,9 @@ export function membership(folder, ws, machine = null) {
   const key = (grove) => JSON.stringify([machine ?? null, ws.root, grove]);
   const tree = match(rel, ws.trees);
   if (tree?.grove && tree.tree) {
-    const repo = tree.repo ?? repoFromTree(tree.tree, tree.grove, ws.treeName);
+    const named = repoFromTree(tree.tree, tree.grove, ws.treeName);
+    // With {repo} in the path the name must still follow the convention (else: loose content).
+    const repo = tree.repo !== undefined ? (named === tree.repo || !ws.treeName.includes("{repo}") ? tree.repo : null) : named;
     if (repo) return { kind: "tree", grove: tree.grove, tree: tree.tree, repo, groveRoot: grovePath(tree.grove), key: key(tree.grove) };
     return null;
   }
