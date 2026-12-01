@@ -55,7 +55,19 @@ A Grove's root is not a Git repository, and its Trees are worktrees of *differen
 
 Replace step 2's adjacency with a real parent: the Grove root workspace as parent and each Tree as child, which gives native collapse, group close semantics, and the mockup as drawn.
 
+## Packaging: a Herdr plugin plus a CLI
+
+Herdr's plugin guide (`docs/next/website/src/content/docs/plugins.mdx` in herdr source) names plugins as the intended way to add workflows like this one: "Plugins exist so Herdr can stay lean." What it implies for grove-herdr:
+
+- **Ship a `herdr-plugin.toml` at the repository root**, installable with `herdr plugin install KaxyotiK/grove-multirepo-herdr` (GitHub shorthand) and `herdr plugin link .` while developing. `[[build]]` runs `npm ci` and `npm run build` on install. SideRail is the local precedent.
+- **Actions** for `open`, `sync` and `close` on the current Grove (context from `HERDR_PLUGIN_CONTEXT_JSON`), bound to keys through `[[keys.command]]` in the user's `config.toml`; plugins cannot declare their own bindings.
+- **`[[startup]]` hook** that re-runs `sync` for ledgered Groves after a server restart, restoring order and tokens. The guide requires startup hooks to be one-shot (do the work and exit, not a supervised daemon), and requires plugins to stop any background process before exiting.
+- **An optional popup pane** (`placement = "popup"`) as a Grove switcher listing Grove → Tree → agents, Enter to focus. Popups do not change the tiled layout. Native non-terminal plugin UI is not part of plugin v1.
+- **Calling Herdr:** "the entire Herdr CLI is the plugin API". Prefer `$HERDR_BIN_PATH … --json` over the raw socket. Exception: `workspace.move` and `workspace.move_block` have no CLI verb (herdr #4138), so ordering needs a raw request on `HERDR_SOCKET_PATH`.
+- **State:** the projection ledger stays in the Grove (`<grove-root>/.grove-herdr/`), matching Grove's workspace-local rule. Only Herdr-side preferences go under `HERDR_PLUGIN_STATE_DIR` / `HERDR_PLUGIN_CONFIG_DIR`, never under `HERDR_PLUGIN_ROOT`.
+- **The `grove-herdr` CLI stays** for scripts and agents. Plugin actions call the same entry points.
+- **Discovery:** public listing in the marketplace needs a public repository with the `herdr-plugin` topic. The repository is private for now.
+
 ## Open questions
 
-- Should `grove-herdr` ship as a Herdr plugin (`herdr-plugin.toml`, auto-sync on `workspace.created`), a CLI, or both? grove-cmux is CLI-only; SideRail is a plugin.
 - Per-repo trunk workspaces (`main@frontend`) as native repo-group parents for each Tree, in addition to or instead of Grove adjacency.
