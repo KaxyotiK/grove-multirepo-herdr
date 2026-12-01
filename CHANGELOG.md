@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The demo Grove is a feature, `checkout-retry` (`DEMO_GROVE` picks another), and the demo builds a new Grove inside an existing demo workspace.
 - README: a screenshot of the sidebar showing what grove-herdr adds, in place of the private mockup link.
 
 ## 0.1.0 (2026-12-01)

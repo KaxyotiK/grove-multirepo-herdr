@@ -4,12 +4,12 @@ Project a Grove and its Trees into the [Herdr](https://herdr.dev) desktop app (h
 
 This is the Herdr counterpart of [grove-multirepo-cmux](https://github.com/KaxyotiK/grove-multirepo-cmux). Grove is the source of truth; this wrapper does no Git work of its own and never removes a checkout. It lives outside the Grove CLI because Grove's constitution (§III, §VI) excludes sockets, remote control of agent sessions, and projection code from the CLI runtime. It targets the new Herdr app, not the older `herdr` 0.9.x terminal multiplexer.
 
-<img src="docs/images/sidebar.png" alt="Herdr's sidebar with grove-herdr: an ordinary space and its agent first, then a GROVES section listing the Grove thing with its frontend and backend Trees, and in the Agents list a matching GROVES section with each agent named by its Tree's repo" width="300" align="right">
+<img src="docs/images/sidebar.png" alt="Herdr's sidebar with grove-herdr: an ordinary space and its agent first, then a GROVES section listing the Grove checkout-retry with its frontend and backend Trees, and in the Agents list a matching GROVES section with each agent named by its Tree's repo" width="300" align="right">
 
 What grove-herdr adds to Herdr's sidebar, shown here with the demo (`scripts/demo.sh`):
 
 - **Spaces:** ordinary spaces (`website`) keep their place. Below them, a **GROVES** section lists each Grove: the root space with the Grove leaf and its repo count, and under it one row per Tree, named by its repo, with its branch's ahead/behind and its agents' state (`frontend` ↑2 and working, `backend` blocked).
-- **Agents:** MAIN and WORKTREES as before, then the same **GROVES** section, one group per Grove, split by state, each agent named by its Tree's repo (`backend · Approve migration?`) or, in the root, by the Grove (`thing · Lead across repos`).
+- **Agents:** MAIN and WORKTREES as before, then the same **GROVES** section, one group per Grove, split by state, each agent named by its Tree's repo (`backend · Approve migration?`) or, in the root, by the Grove (`checkout-retry · Lead across repos`).
 
 <br clear="right">
 
@@ -90,7 +90,7 @@ skillshare install "$(npm root -g)/grove-multirepo-herdr/skills/grove-herdr" --k
 
 ## Demo
 
-`scripts/demo.sh start [<dir>]` builds a demo Grove workspace (default `$TMPDIR/grove-herdr-demo`): a Grove `thing` whose Trees are real git worktrees, `frontend` two commits ahead of its upstream. It projects the workspace into the open Herdr window with stand-in agents that report the mockup's states: backend blocked, frontend working, and the lead in the root space idle. `scripts/demo.sh stop [<dir>]` closes its spaces. It needs `grove-herdr` on PATH (`npm link`) and the Grove layout shown.
+`scripts/demo.sh start [<dir>]` builds a demo Grove workspace (default `$TMPDIR/grove-herdr-demo`): a Grove `checkout-retry` (a feature) whose Trees are real git worktrees, `frontend` two commits ahead of its upstream. It projects the workspace into the open Herdr window with stand-in agents that report the mockup's states: backend blocked, frontend working, and the lead in the root space idle. `scripts/demo.sh stop [<dir>]` closes its spaces. `DEMO_GROVE=<name>` names the Grove (default `checkout-retry`). It needs `grove-herdr` on PATH (`npm link`) and the Grove layout shown.
 
 ## Development
 
