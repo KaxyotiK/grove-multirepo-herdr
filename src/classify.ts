@@ -16,7 +16,7 @@ import type { Ledger } from './ledger.ts';
 import { realpathQuiet, resolveWorktree } from './git.ts';
 import { within } from './grove.ts';
 
-export type Classification = 'present' | 'missing' | 'stale' | 'foreign' | 'ignore';
+export type Classification = 'present' | 'missing' | 'stale' | 'closed' | 'foreign' | 'ignore';
 export type Role = 'root' | 'tree';
 export type Reason =
   | 'live'
@@ -169,7 +169,7 @@ function absentItem(role: Role, tree: string | null, path: string, owned: boolea
 }
 
 export function summarise(items: Item[]): Record<Classification, number> {
-  const s: Record<Classification, number> = { present: 0, missing: 0, stale: 0, foreign: 0, ignore: 0 };
+  const s: Record<Classification, number> = { present: 0, missing: 0, stale: 0, closed: 0, foreign: 0, ignore: 0 };
   for (const i of items) s[i.classification] += 1;
   return s;
 }

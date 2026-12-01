@@ -272,13 +272,19 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
+/** A Grove opened with --no-root: Trees recorded, no root space. */
+function rootless(groveRoot: string): boolean {
+  const l = readLedger(groveRoot);
+  return l !== null && l.root_space_id === null && Object.keys(l.trees).length > 0;
+}
+
 function groveRootFrom(args: Args): string {
   return resolve(args.positional[0] ?? process.cwd());
 }
 
 async function cmdStatus(args: Args): Promise<number> {
   const client = new HerdrClient();
-  const obs = await observe({ groveRoot: groveRootFrom(args), client, mutating: false });
+  const obs = await observe({ groveRoot: groveRootFrom(args), client, mutating: false, root: !rootless(groveRootFrom(args)) });
   // status reads only. Asserted here, not just in a test, so an edit that adds a mutation
   // to the read path fails loudly.
   const mutations = client.mutations();
@@ -294,7 +300,10 @@ type LaunchHook = (obs: Observation, client: HerdrClient) => Promise<Launch[]>;
 async function cmdProject(args: Args, launch?: LaunchHook): Promise<number> {
   const client = new HerdrClient();
   const groveRoot = groveRootFrom(args);
-  const obs = await observe({ groveRoot, client, mutating: true, root: !args.noRoot });
+  // Only an explicit open adds the Grove root's space. sync and run keep the projection's
+  // shape: a Grove opened with --no-root (Trees recorded, no root) stays without one.
+  const root = !args.noRoot && (args.command === 'open' && !launch ? true : !rootless(groveRoot));
+  const obs = await observe({ groveRoot, client, mutating: true, root });
   if (args.dryRun) {
     process.stdout.write(args.json ? renderJson(obs.report) : renderHuman(obs.report, { all: args.all }));
     return 0;
@@ -302,7 +311,7 @@ async function cmdProject(args: Args, launch?: LaunchHook): Promise<number> {
   const applied = await apply(obs, { client, allowDestructive: args.command === 'sync' && args.allowDestructive });
   const launched = launch ? await launch(obs, client) : undefined;
   // Re-observe so the report describes the world after the run.
-  const after = await observe({ groveRoot, client, mutating: false, root: !args.noRoot });
+  const after = await observe({ groveRoot, client, mutating: false, root });
   after.report.applied = applied;
   if (launched) after.report.launched = launched;
   const wouldClose = destructiveActions(after.plan.actions);
