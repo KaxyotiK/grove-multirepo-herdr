@@ -229,7 +229,7 @@ test('groupAgents merges a Grove’s spaces into one group and prefixes rows', (
   assert.equal(info.get('t2').label, 'plain');
 });
 
-test('the priority view sections agents MAIN, each Grove, WORKTREES, keeping urgency order inside', () => {
+test('the agents list sections MAIN, WORKTREES, then each Grove, keeping urgency order inside', () => {
   const thing = membership('/w/groves/thing/trees/thing@backend', ws);
   const root = membership('/w/groves/thing', ws);
   const by: Record<string, any> = {
@@ -240,10 +240,10 @@ test('the priority view sections agents MAIN, each Grove, WORKTREES, keeping urg
   };
   const list = ['t1', 't2', 't3', 't4'].map((address) => ({ address }));
   const { list: out, sections } = sectionAgents(list, (a: any) => by[a.address]);
-  assert.deepEqual(sections.map((s: any) => s.kind), ['main', 'grove', 'worktrees']);
-  assert.deepEqual(out.map((a: any) => a.address), ['t3', 't2', 't4', 't1']);
-  assert.equal(sections[1].label, 'thing');
-  assert.equal(sections[1].prefix, undefined, 'a section carries no prefix: each agent has its own');
+  assert.deepEqual(sections.map((s: any) => s.kind), ['main', 'worktrees', 'grove']);
+  assert.deepEqual(out.map((a: any) => a.address), ['t3', 't1', 't2', 't4']);
+  assert.equal(sections[2].label, 'thing');
+  assert.equal(sections[2].prefix, undefined, 'a section carries no prefix: each agent has its own');
   assert.equal(by.t2.prefix, 'backend');
   assert.equal(by.t4.prefix, 'thing');
   assert.equal(agentSection(thing, true).kind, 'grove', 'a Tree is a worktree too, but its Grove wins');

@@ -74,6 +74,8 @@ const SORTS = [
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Blocked", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
+// Grove: the Grove leaf's color, the same as in grove-spaces.
+const GROVE_GREEN = "#2f7d54";
 
 function duration(ms) {
   const m = Math.floor(ms / 60000);
@@ -501,10 +503,12 @@ export default class Agents extends View {
         .hover((s) => s.text_color(t.foreground))
         .on_click((_e, cx) => { open ? this.folded.add(id) : this.folded.delete(id); cx.notify(); })
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(10).flex_none())
-        .child(div().truncate().child(sec.label.toUpperCase()))
+        // Grove: a Grove's section carries the Grove leaf, as its row in the Spaces list does.
+        .when(sec.kind === "grove", (el) => el.child(h_flex().size(16).flex_none().rounded(4).bg(GROVE_GREEN).items_center().justify_center()
+          .child(svg("mods/grove-agents/leaf.svg").size(10).text_color("#ffffff"))))
+        .child(div().truncate().child(sec.kind === "grove" ? sec.label : sec.label.toUpperCase()))
         .child(div().text_color(t.dim).child(String(sec.members.length)))
         .child(div().flex_1())
-        .when(open && sec.kind === "grove", (el) => el.child(div().flex_none().text_color(t.dim).child("grove")))
         .when(!open && Boolean(topStatus), (el) => el.child(div().flex_none().text_color(t[topStatus] ?? t.dim).child(`${many} ${WORD[topStatus]}`)));
     };
     // Grove: inside a section, one group per state, most urgent first.
@@ -521,11 +525,17 @@ export default class Agents extends View {
         ...sub.members.flatMap(withKids),
       ]);
     };
+    // Grove: the Groves sit apart from MAIN and WORKTREES under one GROVES row, as in Spaces.
+    const grovesDivider = () => h_flex().id("groves-divider").mt(10).mx(6).px(8).h(26).flex_none().gap(7).items_center()
+      .border_t(1).border_color(t.border).text_size(11).font_medium().text_color(t.dim)
+      .child(svg("mods/grove-agents/leaf.svg").size(11).flex_none())
+      .child(div().child("GROVES"));
+    const firstGrove = sectioning.sections.find((sec) => sec.kind === "grove");
     const rows = collapsed
       ? list.flatMap(withKids)
       : [
           ...groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]),
-          ...sectioning.sections.flatMap((sec) => [sectionHeader(sec), ...(this.folded.has(`sec-${sec.id}`) ? [] : byPriority ? states(sec) : sec.kind === "grove" ? sec.members.flatMap(withKids) : spaceGroups(sec).flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]))]),
+          ...sectioning.sections.flatMap((sec) => [...(sec === firstGrove ? [grovesDivider()] : []), sectionHeader(sec), ...(this.folded.has(`sec-${sec.id}`) ? [] : byPriority ? states(sec) : sec.kind === "grove" ? sec.members.flatMap(withKids) : spaceGroups(sec).flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]))]),
         ];
 
     return v_flex()
