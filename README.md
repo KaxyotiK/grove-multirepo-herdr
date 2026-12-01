@@ -78,6 +78,10 @@ See [docs/design.md](docs/design.md) for the design and its open questions.
 - Herdr app (herdr-app 0.1.18 or newer) with herdr-core (`hc`)
 - [Grove](https://github.com/KaxyotiK/grove-multirepo) (`npm install -g grove-multirepo`) for `run`; `open`, `sync`, `status` and `close` read the Trees off disk
 
+## Demo
+
+`scripts/demo.sh start [<dir>]` builds a demo Grove workspace (default `$TMPDIR/grove-herdr-demo`): a Grove `thing` whose Trees are real git worktrees, `frontend` two commits ahead of its upstream. It projects the workspace into the open Herdr window with stand-in agents that report the mockup's states: backend blocked, frontend working, and the lead in the root space idle. `scripts/demo.sh stop [<dir>]` closes its spaces. It needs `grove-herdr` on PATH (`npm link`) and the Grove layout shown.
+
 ## Development
 
 ```bash
