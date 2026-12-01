@@ -377,16 +377,18 @@ export default class Spaces extends View {
     }
     // Grove: a folded Grove shows only its row; a header shows while any of its spaces do.
     const shownRows = rows.filter(r => (r.w ? this.shown.has(r.w.id) : true));
-    return shownRows
-      .filter((r, n) => r.w || shownRows.slice(n + 1).some((k) => k.groveKey === r.grove.key))
+    const groveHeaders = shownRows.filter((r, n) => r.section || r.w || shownRows.slice(n + 1).some((k) => k.groveKey === r.grove.key));
+    // The GROVES section row shows while a Grove row of its machine follows it.
+    return groveHeaders
+      .filter((r, n) => !r.section || groveHeaders.slice(n + 1).some((k) => k.grove && (k.grove.machine ?? null) === (r.machine ?? null)))
       .filter(r => !(r.groveKey && this.grovesFolded.has(r.groveKey)));
   }
 
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     // Grove: the rail has no room for a header; its spaces still show.
-    const rows = this.ordered().filter((r) => !(collapsed && r.header));
-    const draw = (r) => (r.header ? this.groveHeader(r, t) : collapsed ? this.compact(r, t) : this.row(r, t));
+    const rows = this.ordered().filter((r) => !(collapsed && (r.header || r.section)));
+    const draw = (r) => (r.section ? this.grovesSection(r, t) : r.header ? this.groveHeader(r, t) : collapsed ? this.compact(r, t) : this.row(r, t));
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -514,6 +516,14 @@ export default class Spaces extends View {
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11)));
+  }
+
+  // Grove: Groves sit apart from the other spaces, under one section row, as in the Agents list.
+  grovesSection({ machine }, t) {
+    return h_flex().id(`groves-${machine ?? "local"}`).mt(8).mb(2).mx(2).px(6).h(26).flex_none().gap(7).items_center()
+      .border_t(1).border_color(t.border).text_size(11).font_medium().text_color(t.dim)
+      .child(svg("mods/grove-spaces/leaf.svg").size(11).flex_none())
+      .child(div().child("GROVES"));
   }
 
   // Grove: a Grove with no root space open still heads its Trees. Not a space: clicking

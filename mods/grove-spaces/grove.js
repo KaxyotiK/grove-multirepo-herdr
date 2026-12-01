@@ -173,9 +173,12 @@ export class GroveMembership {
 
 // The Spaces sidebar's Grove step. `rows`: the sidebar's ordered rows ({ w, ... }), Grove
 // members left un-nested by the repo step. `memberOf(row)`: its membership or null.
-// Each Grove's rows are gathered at the place of its first row: the Grove root space as the
-// Grove row (or a header row when no root space is open), then its other spaces as children
-// (`tree` carries the tree lines, as for worktrees). Every other row keeps its place.
+// Spaces outside any Grove keep their order and come first. The Groves follow, apart from
+// them under a section row ({ section: "groves", machine }) per machine, each Grove in the
+// order its first space had: the Grove root space as the Grove row (or a header row when no
+// root space is open), then its other spaces as children (`tree` carries the tree lines).
+// The section row is also where the rows stop being ordinary spaces in the list's order, so
+// the sidebar moves Grove spaces after the others.
 export function nestGroves(rows, memberOf) {
   const members = rows.map((r) => memberOf(r) ?? null);
   const byKey = new Map();
@@ -185,11 +188,12 @@ export function nestGroves(rows, memberOf) {
     if (!byKey.has(m.key)) byKey.set(m.key, []);
     byKey.get(m.key).push({ r, m });
   });
-  const out = [];
+  const out = rows.filter((_r, i) => !members[i]);
   const done = new Set();
+  const sectioned = new Set();
   rows.forEach((r, i) => {
     const m = members[i];
-    if (!m) { out.push(r); return; }
+    if (!m) return;
     if (done.has(m.key)) return;
     done.add(m.key);
     const all = byKey.get(m.key);
@@ -204,6 +208,10 @@ export function nestGroves(rows, memberOf) {
       status: mostUrgent(all.map((x) => x.r.w?.status ?? null)),
       machine: r.w?.machine ?? null,
     };
+    if (!sectioned.has(grove.machine)) {
+      sectioned.add(grove.machine);
+      out.push({ section: "groves", w: null, machine: grove.machine });
+    }
     out.push(lead ? { ...lead.r, tree: null, grove, member: lead.m } : { header: true, grove, w: null, machine: grove.machine });
     kids.forEach((x, n) => out.push({ ...x.r, tree: n === kids.length - 1 ? "└─" : "├─", groveKey: m.key, member: x.m }));
   });

@@ -11,4 +11,5 @@
 - Fixes from the live run: `sync`, `run` and `status` keep a Grove opened with `--no-root` without a root space; `close` reports what it closed as `closed`.
 - `run` refuses an unknown Tree, and a run with no agent named where grove has no default, before touching Herdr; the build keeps `dist/cli.js` executable, so a linked `grove-herdr` survives a rebuild.
 - `scripts/demo.sh`: the mockup's Grove, live, with stand-in agents. Fix: rows in a Grove's agents section were all prefixed with the section's first repo.
+- The Spaces list keeps Groves apart from other spaces, under a GROVES section after them.
 - Scaffold: package, CLI stub, design document (retargeted to the Herdr desktop app and its mods).
