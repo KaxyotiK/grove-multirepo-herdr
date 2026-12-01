@@ -159,21 +159,21 @@ const memberOf = (map: Record<string, string>) => (r: { w: { id: string } }) => 
   return f ? membership(f, ws) : null;
 };
 
-test('nestGroves puts Trees under their Grove root, at the place of the first member', () => {
+test('nestGroves puts Trees under their Grove root, after the other spaces, under a GROVES section', () => {
   const rows = [space('a'), space('fe', 'working'), space('b'), space('root'), space('be', 'blocked')];
   const out = nestGroves(rows, memberOf({
     fe: '/w/groves/thing/trees/thing@frontend',
     root: '/w/groves/thing',
     be: '/w/groves/thing/trees/thing@backend',
   }));
-  assert.deepEqual(out.map((r: any) => r.w?.id), ['a', 'root', 'fe', 'be', 'b']);
-  const lead = out[1] as any;
+  assert.deepEqual(out.map((r: any) => r.w?.id ?? r.section), ['a', 'b', 'groves', 'root', 'fe', 'be']);
+  const lead = out[3] as any;
   assert.equal(lead.grove.name, 'thing');
   assert.equal(lead.grove.repos, 2);
   assert.equal(lead.grove.status, 'blocked', 'most urgent: blocked > working');
   assert.equal(lead.tree, null);
-  assert.deepEqual(out.slice(2, 4).map((r: any) => r.tree), ['├─', '└─']);
-  assert.equal((out[3] as any).member.repo, 'backend');
+  assert.deepEqual(out.slice(4, 6).map((r: any) => r.tree), ['├─', '└─']);
+  assert.equal((out[5] as any).member.repo, 'backend');
 });
 
 test('nestGroves draws a header when no Grove root space is open', () => {
@@ -181,10 +181,9 @@ test('nestGroves draws a header when no Grove root space is open', () => {
     [space('fe'), space('x'), space('be')],
     memberOf({ fe: '/w/groves/g/trees/g@frontend', be: '/w/groves/g/trees/g@backend' }),
   );
-  assert.equal((out[0] as any).header, true);
-  assert.equal((out[0] as any).w, null);
-  assert.equal((out[0] as any).grove.name, 'g');
-  assert.deepEqual(out.slice(1).map((r: any) => r.w.id), ['fe', 'be', 'x']);
+  assert.deepEqual(out.map((r: any) => r.w?.id ?? r.section ?? 'header'), ['x', 'groves', 'header', 'fe', 'be']);
+  assert.equal((out[2] as any).w, null);
+  assert.equal((out[2] as any).grove.name, 'g');
 });
 
 test('nestGroves keeps two Groves and non-members apart', () => {
@@ -197,7 +196,7 @@ test('nestGroves keeps two Groves and non-members apart', () => {
       g2t: '/w/groves/two/trees/two@api',
     }),
   );
-  assert.deepEqual(out.map((r: any) => r.w?.id), ['g1r', 'g1t', 'g2r', 'g2t', 'plain']);
+  assert.deepEqual(out.map((r: any) => r.w?.id ?? r.section), ['plain', 'groves', 'g1r', 'g1t', 'g2r', 'g2t']);
 });
 
 test('mostUrgent follows blocked > done > working > idle', () => {
