@@ -1,6 +1,6 @@
 # grove-herdr design
 
-Status: design, 2026-11-30. Targets the **new Herdr**: the desktop app `herdr-app` (Herdr.app 0.1.18) on herdr-core (`hc` 0.1.22). It does not target the older `herdr` 0.9.x terminal multiplexer, which has a different API (`herdr workspace …`, `herdr-plugin.toml`) and none of the mod system below.
+Status: implemented in 0.1.0 (2026-11-30); the sections below describe what was built. Design written 2026-11-30. Targets the **new Herdr**: the desktop app `herdr-app` (Herdr.app 0.1.18) on herdr-core (`hc` 0.1.22). It does not target the older `herdr` 0.9.x terminal multiplexer, which has a different API (`herdr workspace …`, `herdr-plugin.toml`) and none of the mod system below.
 
 Sources read: the app's guide `defaults/AGENTS.md` (also written to `~/.config/herdr-app/AGENTS.md` on every start), `docs/mods.md`, `docs/labels.md`, the shipped `spaces`, `agents` and `worktree` mods in the herdr-app source (`~/projects/_repos_ext/_store/IDEs_Terminals/herdr-app`, `33306dd`), `herdr-app --skill`, `hc --skill`, and `herdr-app commands`.
 
@@ -48,23 +48,31 @@ A copy of the shipped `spaces` mod (`mod.clone`, per the guide: shipped mods are
 
 A copy of the shipped `agents` mod whose "Grouped by space" view merges a Grove's spaces into one group named after the Grove, each row prefixed with its Tree's repo (`backend · …`), the root's agents labelled with the Grove name. Calls `setAgentOrder` with the displayed order so `agent.next` / `agent.select` follow it.
 
-Both mods share one Grove-membership module (`mods/grove-spaces/grove.js` imported by both, or a published `setShared("grove.membership", …)` from the spaces mod).
+Both mods share one Grove-membership module, `mods/grove-spaces/grove.js`. Herdr refuses a mod import that resolves outside the mod's own folder (`herdr-app check` reports "resolves outside the application directory"), so `grove-agents` carries a byte-identical copy: `npm run sync:mods` copies it and a test fails when the two differ. The module is pure (no `herdr` import): the mods hand it `readTextFile`, and Node tests load it directly. A shared value (`setShared`) was the alternative; it would have made the Agents list depend on the Spaces mod running and written membership into `shared.json`.
+
+As built:
+
+- Both mods are cloned from herdr-app **0.1.18** (the shipped copies match the source at `33306dd`); each `mod.json` records `cloned_from: {name, version}`, and every Grove change in `main.js` is marked `Grove:`. Re-cloning means copying the new shipped `main.js` and re-applying those marked hunks. `grove-agents` also renames its self-opening sort popup from `agents` to `grove-agents`, as `mod.clone` would.
+- Membership is decided by the nearest `.grove/config.json` above a space's live folder (the first terminal's `cwd`, else the space folder), using its `layout.groves`, `layout.trees` and `conventions.tree`. A subfolder of a Tree is still that Tree; a folder in the Grove root but outside its Trees is the root. A folder whose name breaks the naming convention is not a member (Grove calls it loose content). Configs are cached and read again after a minute.
+- In `grove-spaces`, Grove members are left out of repo-worktree nesting (a Tree is a linked worktree of the repo's main checkout, and the Grove wins), then `nestGroves` gathers each Grove's spaces at the place of its first one. Ordering moves only real spaces; header rows are not spaces. In the narrow rail, header rows are dropped and the Tree spaces still show.
+- In `grove-agents`, the grouped view regroups agents by Grove before `setAgentOrder`, so navigation follows what is drawn. The Priority view is unchanged.
 
 ### 3. `grove-herdr` CLI (create, run, close)
 
 Grove stays the source of truth; this does no Git work and never removes a checkout.
 
-- `grove-herdr open [<grove-root>]`: one space for the Grove root and one per Tree, via `herdr-app do space.new --name … --folder … --focus false`, Grove root first. Records each space id in the ownership ledger `<grove-root>/.grove-herdr/projection.json` after every creation (ported from grove-cmux). Nothing is adopted by path.
+- `grove-herdr open [<grove-root>] [--no-root]`: one space for the Grove root and one per Tree, via `herdr-app do space.new {name, folder, focus: false}`, Grove root first. Records each space id in the ownership ledger `<grove-root>/.grove-herdr/projection.json` after every creation (ported from grove-cmux). Nothing is adopted by path. Arguments go to `herdr-app do` as one JSON object, so a name cannot be read as a flag and `focus` stays a boolean.
 - `grove-herdr sync [--allow-destructive] [--dry-run]`: same observe → classify → execute pass as grove-cmux; additive by default.
 - `grove-herdr status [--json]`: ledger vs `herdr-app ls`.
-- `grove-herdr run --tree <tree> [--agent <name>] [-- <args>]`: one task to one agent in one Tree space, through `tab.new --argv … --task …` or `hc run --keep --label herdr.space=… --label herdr.tab=…`.
-- `grove-herdr close [--dry-run]`: `space.close` for exactly the ledgered spaces, Trees before the root, verify absence, preserve foreign spaces.
+- `grove-herdr run --tree <tree> [--agent <name>] [--wait] [-- <args>]`: one task to one agent in one Tree space, through `tab.new {space, name, folder, argv, focus: false}` running `grove agent run <grove> --tree <tree> …`. Herdr runs a tab's argv in the person's interactive shell, which stays open after the agent exits, so grove-cmux's trailing `exec $SHELL` is not needed. `--wait` blocks on `hc wait <terminal>`. `hc run --label herdr.space=…` was not used for the launch: started from an agent's terminal, an `hc run` terminal is that agent's child and ends with it unless `--outlive-parent`, and `tab.new` names the tab and returns its ids in one call. `hc send` is not used.
+- `grove-herdr close [--dry-run] [--forget]`: `space.close {id, confirmed: true}` for exactly the ledgered spaces, Trees before the root, verify absence, preserve foreign spaces.
+- Differences from grove-cmux: Herdr has no groups and one window per home, so there is no `detached` classification, no window resolution, and no group repair; `new` is not ported. The ledger records the Herdr home (`app_home`), and a ledger from another home refuses mutation. Trees are read off disk following the workspace config's layout, with Grove's defaults when there is none.
 
 The mods do not depend on the CLI: a Grove opened by hand (spaces at the Tree folders) nests the same way.
 
 ## Installation
 
-The mods install into `~/.config/herdr-app/mods/grove-spaces` and `…/grove-agents`, plus a cloned layout (`layout.clone` of `main`, e.g. `grove`) whose `spaces` and `agents` blocks name the Grove mods. `grove-herdr install` copies them and prints the `layout.switch` command; `grove-herdr uninstall` removes only what it installed. `herdr-app check <mod folder>` must pass for each mod; the escape hatch `ctrl-alt-shift-escape` restores the default layout.
+The mods install into `~/.config/herdr-app/mods/grove-spaces` and `…/grove-agents`, plus a layout `layouts/grove.json` cloned from `main` at the file level (the `layout.clone` command would also switch the window to it) whose `spaces` and `agents` blocks name the Grove mods. `grove-herdr install` copies them, records each file's hash in `<home>/.grove-herdr/install.json`, refuses before writing anything if a target exists that it did not write or that was edited since, and prints the `layout.switch` command; it switches nothing. The mods' `"place": "none"` means Herdr docks them nowhere on first sight. `grove-herdr uninstall` removes only unedited files it installed and refuses while the Grove layout is shown. `herdr-app check <mod folder>` must pass for each mod; the escape hatch `ctrl-alt-shift-escape` restores the default layout.
 
 ## Safety rules
 
@@ -81,6 +89,8 @@ The mods install into `~/.config/herdr-app/mods/grove-spaces` and `…/grove-age
 
 ## Open questions
 
-- Grove root space: always create one (lead agent's home), or only the header row unless asked?
-- Per-repo trunk spaces (`trunks/main@frontend`): show them, and where?
-- A "New Grove" palette entry in the mod that runs `grove new` and `grove-herdr open`?
+Each has a default in 0.1.0, pending the owner's decision:
+
+- Grove root space: always create one (lead agent's home), or only the header row unless asked? **0.1.0:** `open` creates it; `--no-root` skips it, and the mod draws a header row when none is open.
+- Per-repo trunk spaces (`trunks/main@frontend`): show them, and where? **0.1.0:** not handled; a trunk space is an ordinary space (nested under its repo's space by the shipped rule).
+- A "New Grove" palette entry in the mod that runs `grove new` and `grove-herdr open`? **0.1.0:** none; the mods only read and render.

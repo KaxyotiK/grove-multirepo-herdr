@@ -2,32 +2,84 @@
 
 Project a Grove and its Trees into the [Herdr](https://herdr.dev) desktop app (herdr-app on herdr-core): the Grove as the parent space, one child space per Tree (one per repository), and the Grove's agents grouped together. It ships two Herdr mods (`grove-spaces`, `grove-agents`) and the `grove-herdr` CLI.
 
-Status: **scaffold**. No command is implemented yet; each refuses with exit 2.
-
 This is the Herdr counterpart of [grove-multirepo-cmux](https://github.com/KaxyotiK/grove-multirepo-cmux). Grove is the source of truth; this wrapper does no Git work of its own and never removes a checkout. It lives outside the Grove CLI because Grove's constitution (§III, §VI) excludes sockets, remote control of agent sessions, and projection code from the CLI runtime. It targets the new Herdr app, not the older `herdr` 0.9.x terminal multiplexer.
 
-```
-grove-herdr open   [<grove-root>]
-grove-herdr sync   [<grove-root>] [--allow-destructive] [--dry-run]
-grove-herdr status [<grove-root>] [--json]
-grove-herdr close  [<grove-root>] [--dry-run]
-grove-herdr run    [<grove-root>] --tree <tree> [--agent <name>] [-- <agent args>...]
+```text
+Spaces
+  thing                 2 repos     ← Grove root space, folder groves/thing
+    ├ frontend          ↑2          ← Tree space, folder groves/thing/trees/thing@frontend
+    └ backend                       ← Tree space, folder groves/thing/trees/thing@backend
+
+Agents
+  thing
+      backend  · Approve migration?     Needs you
+      frontend · Port retry logic to v2
+      thing    · Lead across repos
 ```
 
-See [docs/design.md](docs/design.md) for the target layout, how the Herdr app's mods make it possible, and the architecture.
+## The mods
+
+- **`grove-spaces`** is a copy of Herdr's shipped `spaces` sidebar (cloned from herdr-app 0.1.18) that nests each Tree space under its Grove root space. A space belongs to a Grove by its live folder: `<groves>/<g>/trees/<g>@<repo>` (or a subfolder) is a Tree of `<g>`, `<groves>/<g>` is its root, confirmed by the Grove workspace's `.grove/config.json` above it, so a customised `layout` or naming convention is followed. With no root space open, a non-selectable Grove header heads the Trees. The Grove row shows "N repos" and a fold chevron, and folded, the most urgent state of its spaces (blocked > done > working > idle). Repo-worktree nesting for every other space works as shipped.
+- **`grove-agents`** is a copy of the shipped `agents` list whose "Grouped by space" view merges a Grove's spaces into one group named after the Grove, each row led by its Tree's repo (the root's agents by the Grove's name), and publishes that order with `setAgentOrder` so `agent.next` and `agent.select` follow it.
+
+Both read and render only; the one command they run is `space.move`, for ordering, as the shipped `spaces` mod does. They share one module, `mods/grove-spaces/grove.js`; Herdr loads a mod's modules only from its own folder, so `grove-agents` carries an identical copy (`npm run sync:mods`; a test fails if they differ). The mods do not need the CLI: a Grove whose spaces were opened by hand nests the same way.
+
+## The CLI
+
+```text
+grove-herdr open      [<grove-root>] [--no-root] [--json]
+grove-herdr sync      [<grove-root>] [--allow-destructive] [--dry-run] [--no-root] [--json]
+grove-herdr status    [<grove-root>] [--all] [--json]
+grove-herdr close     [<grove-root>] [--dry-run] [--forget] [--json]
+grove-herdr run       [<grove-root>] --tree <tree> [--agent <name>] [--wait] [-- <agent args>...]
+grove-herdr install   [--layout <name>] [--dry-run] [--json]
+grove-herdr uninstall [--dry-run] [--json]
+```
+
+- `open` makes one space at the Grove root (unless `--no-root`), then one per Tree, with `herdr-app do space.new … focus:false`, so the window stays where it is. Each space id goes into the ledger `<grove-root>/.grove-herdr/projection.json` the moment it is made, so a failed run resumes without duplicates. A second `open` makes nothing.
+- `status` and `sync --dry-run` classify the Grove root and every Tree as `present`, `missing`, `stale` or `foreign` against `herdr-app ls`, and print the actions `sync` would take; `status` asserts it issued no mutating command.
+- `sync` is the same pass, additive by default. A Tree whose folder is gone is `stale` and its space stays open; `--allow-destructive` closes it. The Grove root's space is never closed by `sync`.
+- `close` closes exactly the ledgered spaces by id, Trees before the root, verifies with `herdr-app ls` that they are gone, then clears the ledger (`--forget` removes `.grove-herdr`). Closing a space ends its terminals. Checkouts are never touched.
+- `run` opens the Grove if needed, then starts `grove agent run <grove> --tree <tree> [--agent <name>] -- <args>` in a new tab of that Tree's ledgered space (`tab.new … focus:false`). Everything after `--` reaches the agent verbatim. `--wait` blocks on `hc wait` and reports what it said. A named agent grove does not define is refused before Herdr is touched.
+- `install` copies both mods into `~/.config/herdr-app/mods/` (or `$HERDR_APP_HOME`) and writes a layout (default `grove`) cloned from `main` whose Spaces and Agents blocks name the Grove mods. It never overwrites a file it did not write and does not switch layout: it prints `herdr-app do layout.switch --name grove`. `ctrl-alt-shift-escape` always restores the default layout. `uninstall` removes only the files install wrote that are still unedited, and refuses while the Grove layout is shown.
+
+### Ownership
+
+The ledger is the sole answer to "did grove-herdr create this space". Names, folders and labels are not ownership: an unnamed space follows its terminal's folder, anyone can rename one, any terminal can carry any label. A space someone opened at a Tree by hand is reported `foreign` and never adopted or closed. Space ids belong to one Herdr home, so a ledger written against another `HERDR_APP_HOME` refuses mutation rather than recording new ids over the old ones.
+
+### Exit codes
+
+| Code | Class | Meaning |
+|---|---|---|
+| 0 | | a report was produced |
+| 1 | `E_INTERNAL` | a bug in grove-herdr |
+| 2 | `E_USAGE` | bad flag, argument or command |
+| 3 | `E_HERDR_UNAVAILABLE` | herdr-app missing or no window open |
+| 5 | `E_HERDR_TARGET` | a ledgered space survived close |
+| 6 | `E_HERDR_COMMAND` | a herdr-app or hc command failed |
+| 7 | `E_HERDR_INCOMPATIBLE` | herdr-app below 0.1.18 or missing a command |
+| 8 | `E_GROVE_FAILED` | grove failed |
+| 10 | `E_LEDGER` | the ledger is unreadable or newer |
+| 11 | `E_AMBIGUOUS_TARGET` | a Tree name matches more than one Tree |
+| 12 | `E_PRECONDITION` | not a Grove, no ledger, other Herdr home, install conflict |
+
+See [docs/design.md](docs/design.md) for the design and its open questions.
 
 ## Requirements
 
 - Node 24 or newer
 - Herdr app (herdr-app 0.1.18 or newer) with herdr-core (`hc`)
-- [Grove](https://github.com/KaxyotiK/grove-multirepo) (`npm install -g grove-multirepo`) for `run`
+- [Grove](https://github.com/KaxyotiK/grove-multirepo) (`npm install -g grove-multirepo`) for `run`; `open`, `sync`, `status` and `close` read the Trees off disk
 
 ## Development
 
 ```bash
 npm install
-npm run verify   # typecheck, build, tests
+npm run verify      # typecheck, build, tests
+npm run sync:mods   # after editing mods/grove-spaces/grove.js
 ```
+
+The suite is offline: Grove fixtures are plain folders and Herdr is a fake `herdr-app`/`hc` (`test/helpers/fake-herdr.mjs`). When `herdr-app` is installed, it also runs `herdr-app check` on both mods, which loads each mod once without touching the window.
 
 ## License
 
