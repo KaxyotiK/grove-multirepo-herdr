@@ -53,7 +53,7 @@ export function makeWorld(opts: { grove?: string; repos?: string[]; config?: Rec
   // A grove that answers only `grove --json agent ls`.
   writeFileSync(
     join(bin, 'grove'),
-    `#!/bin/sh\nif [ "$2" = agent ] && [ "$3" = ls ]; then echo '${JSON.stringify(opts.agents ?? { agents: [{ name: 'claude', available: true }], default: null })}'; exit 0; fi\nexit 9\n`,
+    `#!/bin/sh\nif [ "$2" = agent ] && [ "$3" = ls ]; then echo '${JSON.stringify(opts.agents ?? { agents: [{ name: 'claude', available: true }], default: 'claude' })}'; exit 0; fi\nexit 9\n`,
   );
   chmodSync(join(bin, 'grove'), 0o755);
   const env = {

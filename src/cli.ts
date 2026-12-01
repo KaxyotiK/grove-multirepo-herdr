@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { destructiveActions } from './classify.ts';
 import { GroveHerdrError, isGroveHerdrError } from './errors.ts';
 import { apply, closeProjection, launchAgent, observe, type Observation } from './engine.ts';
-import { GroveRunner } from './grove.ts';
+import { GroveRunner, readGroveFromDisk, type Grove } from './grove.ts';
 import { appHome, HerdrClient } from './herdr.ts';
 import { install, renderInstall, uninstall } from './install.ts';
 import { readLedger } from './ledger.ts';
@@ -335,10 +335,12 @@ async function cmdRun(args: Args): Promise<number> {
     throw new GroveHerdrError('E_USAGE', 'run needs --tree <tree>', { command: 'run' }, 'pass --tree <tree>; grove-herdr status lists the Trees of this Grove');
   }
   const requested = args.tree;
-  // Before Herdr is touched: a mistyped agent must not open N+1 spaces on its way to "no".
-  await assertAgentDefined(groveRootFrom(args), args.agent);
+  // Before Herdr is touched: a mistyped Tree or agent must not open N+1 spaces on its way
+  // to "no". grove is asked from the Tree's folder, so Tree and Grove defaults count.
+  const target = resolveTree(readGroveFromDisk(groveRootFrom(args)), requested);
+  await assertAgentDefined(target.path, args.agent);
   return cmdProject({ ...args, command: 'open' }, async (obs, client) => {
-    const tree = resolveTree(obs, requested);
+    const tree = resolveTree(obs.grove, requested);
     // Re-read: the space may have been made by this run's open.
     const spaceId = readLedger(obs.grove.root)?.trees[tree.name];
     if (!spaceId) {
@@ -349,7 +351,8 @@ async function cmdRun(args: Args): Promise<number> {
 }
 
 /** Accept the repo ("api") or the full Tree name ("grove@api"). */
-function resolveTree(obs: Observation, requested: string) {
+function resolveTree(grove: Grove, requested: string) {
+  const obs = { grove };
   const hits = obs.grove.trees.filter((t) => t.name === requested || t.shortName === requested);
   if (hits.length === 1) return hits[0]!;
   if (hits.length > 1) {
@@ -369,8 +372,21 @@ function resolveTree(obs: Observation, requested: string) {
  * cannot answer is not a refusal: failing to check is not evidence the agent is missing.
  */
 async function assertAgentDefined(cwd: string, agent: string | null): Promise<void> {
-  const agents = await new GroveRunner().listAgents(cwd);
-  if (!agent || agents === null) return;
+  const listed = await new GroveRunner().listAgents(cwd);
+  if (listed === null) return;
+  const agents = listed.agents;
+  if (!agent) {
+    // grove refuses inside the terminal when nothing resolves; say so here instead.
+    if (listed.default === null) {
+      throw new GroveHerdrError(
+        'E_PRECONDITION',
+        'no agent named and grove has no default agent for this Tree',
+        { defined: agents.map((a) => a.name) },
+        agents.length > 0 ? `pass --agent <one of: ${agents.map((a) => a.name).join(', ')}>, or configure a default in grove` : 'run grove agent add <name> <command> and pass --agent <name>',
+      );
+    }
+    return;
+  }
   const hit = agents.find((a) => a.name === agent);
   if (!hit) {
     throw new GroveHerdrError(
