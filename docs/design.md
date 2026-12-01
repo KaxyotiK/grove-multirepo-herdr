@@ -10,19 +10,24 @@ Sources read: the app's guide `defaults/AGENTS.md` (also written to `~/.config/h
 
 ```text
 Spaces
-  checkout-retry        2 repos     ← Grove root space (lead agent), folder groves/checkout-retry
-    ├ frontend          ↑2  ●       ← Tree space, folder groves/checkout-retry/trees/checkout-retry@frontend
-    └ backend               ●       ← Tree space, folder groves/checkout-retry/trees/checkout-retry@backend
-
+  website                           ← ordinary spaces, exactly as stock Herdr
+  ──────── GROVES ────────
+  ▾ checkout-retry      2 repos     ← Grove root space (lead agent), folder groves/checkout-retry
+      ⑂ frontend        ↑2  ●       ← Tree space, folder groves/checkout-retry/trees/checkout-retry@frontend
+      ⑂ backend             ●       ← Tree space, folder groves/checkout-retry/trees/checkout-retry@backend
+─────────────────────────────────
 Agents
-  ▾ MAIN …
-  ▾ checkout-retry 3              ← one group per Grove
-      Blocked  backend  · Approve migration?
-      Working  frontend · Port retry logic to v2
-      Idle     checkout-retry · Lead across repos
+  Idle 1                            ← agents outside any Grove, exactly as stock Herdr
+    website · Fix login redirect
+  ──────── GROVES ────────
+  ▾ checkout-retry      3           ← one fold per Grove
+      Lead across repos         ○   ← the root's agents
+    ▾ ⑂ frontend        1           ← one fold per Tree
+        Port retry logic to v2  ◌
+    ▸ ⑂ backend     1 blocked       ← folded: its most urgent state
 ```
 
-Collapsed, the Grove row shows its Tree count and the most urgent agent state (blocked > done > working > idle, the app's own rule), and its Agents group shows a one-line summary. Mockup: https://claude.ai/artifact/HUGrSo9EuFpGxV3ukzC1WL (private).
+Collapsed, the Grove row shows its Tree count and the most urgent agent state (blocked > done > working > idle, the app's own rule), and its Agents group shows a one-line summary. Mockups: https://claude.ai/artifact/HUGrSo9EuFpGxV3ukzC1WL (private; the "Focused Grove view" artboard is the current one).
 
 ## Why the new Herdr can do this
 
@@ -55,7 +60,7 @@ As built:
 - Both mods are cloned from herdr-app **0.1.18** (the shipped copies match the source at `33306dd`); each `mod.json` records `cloned_from: {name, version}`, and every Grove change in `main.js` is marked `Grove:`. Re-cloning means copying the new shipped `main.js` and re-applying those marked hunks. `grove-agents` also renames its self-opening sort popup from `agents` to `grove-agents`, as `mod.clone` would.
 - Membership is decided by the nearest `.grove/config.json` above a space's live folder (the first terminal's `cwd`, else the space folder), using its `layout.groves`, `layout.trees` and `conventions.tree`, as Grove itself knows a Grove: by its folder. `grove new` writes no record (checked with Grove 0.1.1 and 0.3.0; `grove show` reports `metadata: null`), so requiring one would hide real Groves. When Grove has written its record of the Grove, `<workspace>/.grove/groves/<grove>.json` (`kind: "grove"`, its own `name`), its `treeOrder` orders the Trees and a `state` other than `active` hides the Grove. The CLI warns when a record says the Grove is not active. A subfolder of a Tree is still that Tree; a folder in the Grove root but outside its Trees is the root. A folder whose name breaks the naming convention is not a member (Grove calls it loose content). Configs are cached and read again after a minute.
 - In `grove-spaces`, Grove members are left out of repo-worktree nesting (a Tree is a linked worktree of the repo's main checkout, and the Grove wins), then `nestGroves` lists the spaces outside any Grove first and the Groves after them under a GROVES section row (one per machine), each Grove in the order of its first space. The owner asked for Groves to be kept separate in the UI (2026-12-01), which changes the mockup's interleaved order; the Agents list already separates them. Ordering moves only real spaces; header rows are not spaces. In the narrow rail, header rows are dropped and the Tree spaces still show.
-- In `grove-agents`, the priority view (the default, as in the mockup) is sectioned MAIN, one per Grove, WORKTREES, each split by state, and the grouped view gathers each Grove's agents into one group; both regroup before `setAgentOrder`, so navigation follows what is drawn. WORKTREES needs to know which places are linked worktrees, so the mod reads `git rev-parse --git-common-dir --show-toplevel` once per place (again after a minute), the same ref-only read the shipped `spaces` mod makes.
+- In `grove-agents`, agents outside any Grove list exactly as shipped. Below them, under a `GROVES` separator, each Grove is a fold: its root's agents first, then one fold per Tree (in Grove's Tree order) with that Tree's agents, ordered as Herdr lists them rather than by urgency; each row's icon carries the state. This is the owner's focused view (2026-12-01, mockup artboard "Focused Grove view"); it replaced an earlier MAIN / WORKTREES sectioning modelled on the person's `lanes` mod. `setAgentOrder` gets the displayed order.
 - `grove-spaces` follows the mockup's rows: the Grove leaf avatar (`mods/grove-spaces/leaf.svg`), "N repos" open and the count plus a state dot folded, and a state dot on each Tree row (the shipped rows show agent state only in the rail).
 
 ### 3. `grove-herdr` CLI (create, run, close)

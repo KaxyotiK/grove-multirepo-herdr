@@ -276,49 +276,26 @@ export function nestGroves(rows, memberOf) {
   return out;
 }
 
-// The Agents list's Grove step, for the grouped view: agents of one Grove's spaces next to
-// each other, at the place of the first, everything else in order. Returns the new list and
-// each agent's group: { id, label, prefix } where prefix is the Tree's repo (or the Grove's
-// name for the root's agents), null outside a Grove.
-export function groupAgents(list, memberOfSpace) {
-  const info = new Map();
+// The Agents list's Grove step. Agents outside any Grove stay in `plain`, in the list's
+// order, for the stock list. Each Grove (in the order its first agent appears) holds its
+// root's agents as `lead`, then one entry per Tree with that Tree's agents, the Trees in
+// Grove's treeOrder (then as they appear). Inside a Grove the order is the model's, not
+// urgency: the state is each row's icon.
+export function groveAgents(list, memberOfSpace) {
+  const plain = [];
+  const groves = new Map();
   for (const a of list) {
     const m = memberOfSpace(a.space) ?? null;
-    info.set(a.address, m
-      ? { id: `grove-${m.key}`, label: m.grove, prefix: m.kind === "tree" ? m.repo : m.grove }
-      : { id: `sp-${a.space}`, label: a.space_name || "", prefix: null });
+    if (!m) { plain.push(a); continue; }
+    if (!groves.has(m.key)) groves.set(m.key, { key: m.key, name: m.grove, lead: [], trees: new Map() });
+    const g = groves.get(m.key);
+    if (m.kind === "root") { g.lead.push(a); continue; }
+    if (!g.trees.has(m.tree)) g.trees.set(m.tree, { tree: m.tree, repo: m.repo, order: m.order ?? null, seen: g.trees.size, agents: [] });
+    g.trees.get(m.tree).agents.push(a);
   }
-  const order = [];
-  const buckets = new Map();
-  for (const a of list) {
-    const id = info.get(a.address).id;
-    if (!buckets.has(id)) { buckets.set(id, []); order.push(id); }
-    buckets.get(id).push(a);
-  }
-  return { list: order.flatMap((id) => buckets.get(id)), info };
-}
-
-// The Agents list's sections: MAIN, WORKTREES, then one per Grove (the Groves come last, apart
-// from the rest, as in the Spaces list), each keeping the list's order inside it. `sectionOf(a)`:
-// { id, label, kind: "main" | "grove" | "worktrees", prefix }. Returns the regrouped list
-// (for setAgentOrder) and the sections, each with its agents.
-export function sectionAgents(list, sectionOf) {
-  const sections = new Map();
-  for (const a of list) {
-    const s = sectionOf(a);
-    // A section is its id, label and kind; `prefix` belongs to each agent, not the section.
-    if (!sections.has(s.id)) sections.set(s.id, { id: s.id, label: s.label, kind: s.kind, members: [] });
-    sections.get(s.id).members.push(a);
-  }
-  const weight = { main: 0, worktrees: 1, grove: 2 };
-  const ordered = [...sections.values()].sort((x, y) => weight[x.kind] - weight[y.kind]);
-  return { list: ordered.flatMap((s) => s.members), sections: ordered };
-}
-
-// Where an agent's space goes in the priority view: its Grove's section when it is in one,
-// WORKTREES when it is a linked worktree outside any Grove, else MAIN.
-export function agentSection(member, linked) {
-  if (member) return { id: `grove-${member.key}`, label: member.grove, kind: "grove", prefix: member.kind === "tree" ? member.repo : member.grove };
-  if (linked) return { id: "worktrees", label: "Worktrees", kind: "worktrees", prefix: null };
-  return { id: "main", label: "Main", kind: "main", prefix: null };
+  const byOrder = (x, y) => (x.order ?? Infinity) - (y.order ?? Infinity) || x.seen - y.seen;
+  return {
+    plain,
+    groves: [...groves.values()].map((g) => ({ ...g, trees: [...g.trees.values()].sort(byOrder) })),
+  };
 }
