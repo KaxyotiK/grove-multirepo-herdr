@@ -27,6 +27,7 @@
     "mods",
     "!mods/*/gpui-kit.d.ts",
     "!mods/*/jsconfig.json",
+    "skills/grove-herdr",
     "README.md",
     "LICENSE"
   ],

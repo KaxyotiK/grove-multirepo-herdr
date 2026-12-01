@@ -85,6 +85,16 @@ herdr-app do layout.switch --name grove                 # show the Grove sidebar
 
 `grove-herdr install` is the only step that writes into Herdr's home; installing the package does not. Grove is a separate package, needed only for `run`; an existing `grove` (a linked checkout, say) works as well.
 
+## Agent skill
+
+`skills/grove-herdr/SKILL.md` teaches an agent (Claude, Codex, pi) to drive a projection: the model, the commands, handing a task to a Tree, the close-before-archive order, and what to refuse. It ships in the npm package. Install it per project with skillshare, as for grove-cmux:
+
+```bash
+skillshare install github.com/KaxyotiK/grove-multirepo-herdr/skills/grove-herdr --branch "v$(grove-herdr --version)" --kind skill --project
+# offline, from the installed package:
+skillshare install "$(npm root -g)/grove-multirepo-herdr/skills/grove-herdr" --kind skill --project
+```
+
 ## Requirements
 
 - Node 24 or newer
