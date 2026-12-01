@@ -1,6 +1,6 @@
 {
   "name": "grove-multirepo-herdr",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Project a Grove and its Trees into Herdr workspaces",
   "license": "MIT",
@@ -25,15 +25,19 @@
   },
   "files": [
     "dist",
+    "mods",
+    "!mods/*/gpui-kit.d.ts",
+    "!mods/*/jsconfig.json",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "npm run clean && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test 'test/cli/*.test.ts'",
+    "test": "node --test 'test/module/*.test.ts' 'test/cli/*.test.ts'",
     "verify": "npm run typecheck && npm run build && npm test",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "sync:mods": "cp mods/grove-spaces/grove.js mods/grove-agents/grove.js"
   },
   "devDependencies": {
     "typescript": "^5.7.0",

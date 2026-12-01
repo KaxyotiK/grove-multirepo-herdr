@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.tgz
 .runtime/
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json
