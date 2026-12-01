@@ -1,9 +1,10 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 //
-// grove-agents: a copy of Herdr's shipped `agents` mod (herdr-app 0.1.18). Its priority view
-// is sectioned MAIN, one section per Grove, WORKTREES, each split by state; its grouped view
-// gathers a Grove's spaces into one group named after the Grove. Rows in a Grove are led by
-// their Tree's repo (see ./grove.js). Every Grove change is marked "Grove:".
+// grove-agents: a copy of Herdr's shipped `agents` mod (herdr-app 0.1.18). Like the lanes
+// variant, both views are sectioned MAIN and WORKTREES (an agent whose pane folder is a
+// linked worktree), and each Grove gets its own section between them: split by state in the
+// priority view; in the grouped view, a Grove's spaces are one group. Rows in a Grove are
+// led by their Tree's repo (see ./grove.js). Every Grove change is marked "Grove:".
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -115,7 +116,6 @@ export default class Agents extends View {
     for (const s of spaces()) {
       const folder = spacePlace(s, ps);
       if (folder && this.groves.needs(s.machine ?? null, folder)) cx.spawn(async (cx) => { if (await this.groves.load(s.machine ?? null, folder)) cx.notify(); });
-      if (folder) this.loadLinked(s.machine ?? null, folder, cx);
     }
   }
 
@@ -295,16 +295,18 @@ export default class Agents extends View {
     const members = new Map(spaces().map((s) => [s.id, this.groves.lookup(s.machine ?? null, spacePlace(s, ps)) ?? null]));
     const grouping = groupAgents(rest, (space) => (byPriority ? null : members.get(space)));
     if (!byPriority) rest = grouping.list;
-    // Grove: the priority view is sectioned MAIN, each Grove, WORKTREES (most urgent first inside).
-    const spaceById = new Map(spaces().map((s) => [s.id, s]));
+    // Grove: both views are sectioned MAIN, each Grove, WORKTREES, keeping their order inside.
+    // As in lanes, an agent is in WORKTREES when its pane's folder is a linked worktree (asked
+    // of git once a minute per folder); one on another machine lists under MAIN.
+    const cwdOf = new Map(ps.map((p) => [p.pane, p.cwd ?? ""]));
+    for (const a of rest) if (!a.address.includes("/") && cwdOf.get(a.pane)) this.loadLinked(null, cwdOf.get(a.pane), cx);
     const sectionOf = (a) => {
-      const s = spaceById.get(a.space);
-      const linked = s ? this.linked.get(JSON.stringify([s.machine ?? null, spacePlace(s, ps)]))?.linked : false;
+      const linked = !a.address.includes("/") && Boolean(this.linked.get(JSON.stringify([null, cwdOf.get(a.pane) ?? ""]))?.linked);
       return agentSection(members.get(a.space) ?? null, linked);
     };
-    const sectioning = byPriority ? sectionAgents(rest, sectionOf) : null;
-    if (sectioning) rest = sectioning.list;
-    const sectionPrefix = new Map(sectioning ? sectioning.sections.flatMap((sec) => sec.members.map((a) => [a.address, sec.prefix])) : []);
+    const sectioning = sectionAgents(rest, sectionOf);
+    rest = sectioning.list;
+    const sectionPrefix = new Map(sectioning.sections.flatMap((sec) => sec.members.map((a) => [a.address, sec.prefix])));
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
@@ -445,13 +447,16 @@ export default class Agents extends View {
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
     // space are next to each other in agents(), so neighbours make a group.
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
-    for (const a of byPriority ? [] : rest) {
-      const r = rankOf(a) || RANK.idle;
-      const g = grouping.info.get(a.address);
-      const id = byPriority ? `sec-${r}` : g.id;
-      if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : g.label, status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
-    }
+    // Grove: the grouped view's space groups inside MAIN and WORKTREES (neighbours make a group).
+    const spaceGroups = (sec) => {
+      const gs = [];
+      for (const a of sec.members) {
+        const id = `${sec.id}-sp-${a.space}`;
+        if (gs.at(-1)?.id === id) gs.at(-1).members.push(a);
+        else gs.push({ id, label: a.space_name || "", status: null, members: [a] });
+      }
+      return gs;
+    };
 
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     const header = (g) => {
@@ -519,7 +524,7 @@ export default class Agents extends View {
       ? list.flatMap(withKids)
       : [
           ...groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]),
-          ...(sectioning ? sectioning.sections.flatMap((sec) => [sectionHeader(sec), ...(this.folded.has(`sec-${sec.id}`) ? [] : states(sec))]) : []),
+          ...sectioning.sections.flatMap((sec) => [sectionHeader(sec), ...(this.folded.has(`sec-${sec.id}`) ? [] : byPriority ? states(sec) : sec.kind === "grove" ? sec.members.flatMap(withKids) : spaceGroups(sec).flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]))]),
         ];
 
     return v_flex()

@@ -266,3 +266,16 @@ test('install refuses a mod folder or layout it did not write, before writing an
   assert.equal(existsSync(join(w.appHome, 'mods', 'grove-spaces')), false);
   assert.equal(existsSync(join(w.appHome, 'layouts', 'grove.json')), false);
 });
+
+test('install --from clones a personal layout and replaces whatever its agents block shows', () => {
+  const w = makeWorld();
+  writeFileSync(
+    join(w.appHome, 'layouts', 'lanes.json'),
+    JSON.stringify({ id: 'root', type: 'row', children: [{ id: 'spaces', type: 'block', content: { mod: 'spaces' } }, { id: 'agents', type: 'block', content: { mod: 'lanes' } }, { id: 'files', type: 'block', content: { mod: 'files' } }] }),
+  );
+  const r = w.run('install', '--from', 'lanes', '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const layout = JSON.parse(readFileSync(join(w.appHome, 'layouts', 'grove.json'), 'utf8'));
+  assert.deepEqual(layout.children.map((c: any) => c.content.mod), ['grove-spaces', 'grove-agents', 'files']);
+  assert.equal(w.run('install', '--from', 'nope', '--layout', 'grove2').status, 12);
+});
