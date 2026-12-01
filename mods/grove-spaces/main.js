@@ -504,32 +504,39 @@ export default class Spaces extends View {
   groveTail(grove, t) {
     const folded = this.grovesFolded.has(grove.key);
     return h_flex().flex_auto().min_w(0).gap(6).justify_end().items_center().text_size(11.5).text_color(t.dim)
-      .child(div().flex_none().child(folded ? String(grove.repos) : `${grove.repos} repo${grove.repos === 1 ? "" : "s"}`))
-      .when(folded && Boolean(grove.status) && grove.status !== "idle", (el) => el.child(div().size(7).flex_none().rounded(4).bg(tone(t, grove.status))))
-      .child(div().id(`grove-fold-${grove.key}`).flex_none().px(2).rounded(4).hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          folded ? this.grovesFolded.delete(grove.key) : this.grovesFolded.add(grove.key);
-          localStorage.setItem("groves.folded", JSON.stringify([...this.grovesFolded]));
-          cx.notify();
-        })
-        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11)));
+      .child(div().flex_none().child(`${grove.repos} repo${grove.repos === 1 ? "" : "s"}`))
+      .when(folded && Boolean(grove.status) && grove.status !== "idle", (el) => el.child(div().size(7).flex_none().rounded(4).bg(tone(t, grove.status))));
   }
 
-  // Grove: Groves sit apart from the other spaces, under one section row, as in the Agents list.
+  // Grove: the fold chevron at the front of a Grove's row. It folds; it never selects.
+  groveChevron(grove, t) {
+    const folded = this.grovesFolded.has(grove.key);
+    return div().id(`grove-fold-${grove.key}`).flex_none().w(14).h(18).flex().items_center().justify_center().rounded(4)
+      .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        folded ? this.grovesFolded.delete(grove.key) : this.grovesFolded.add(grove.key);
+        localStorage.setItem("groves.folded", JSON.stringify([...this.grovesFolded]));
+        cx.notify();
+      })
+      .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11));
+  }
+
+  // Grove: Groves sit apart from the other spaces, below a separator across the list, as in
+  // the Agents list.
   grovesSection({ machine }, t) {
-    return h_flex().id(`groves-${machine ?? "local"}`).mt(8).mb(2).mx(2).px(6).h(26).flex_none().gap(7).items_center()
-      .border_t(1).border_color(t.border).text_size(11).font_medium().text_color(t.dim)
-      .child(svg("mods/grove-spaces/leaf.svg").size(11).flex_none())
-      .child(div().child("GROVES"));
+    return h_flex().id(`groves-${machine ?? "local"}`).mt(10).mb(2).px(2).h(22).flex_none().gap(10).items_center()
+      .text_size(11).font_medium().text_color(t.dim)
+      .child(div().flex_1().h(1).bg(t.border)).child(div().flex_none().child("GROVES")).child(div().flex_1().h(1).bg(t.border));
   }
 
   // Grove: a Grove with no root space open still heads its Trees. Not a space: clicking
   // it only folds.
   groveHeader({ grove }, t) {
-    return h_flex().id(`grove-${grove.key}`).px(8).h(30).flex_none().gap(9).items_center().rounded(8)
+    return h_flex().id(`grove-${grove.key}`).px(8).h(30).flex_none().gap(8).items_center().rounded(8)
+      .child(this.groveChevron(grove, t))
       .child(h_flex().size(18).flex_none().rounded(5).border_1().border_color(t.dim).items_center().justify_center()
         .child(svg("mods/grove-spaces/leaf.svg").size(12).text_color(t.dim)))
       .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.muted).child(grove.name))
@@ -588,9 +595,10 @@ export default class Spaces extends View {
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+          .when(Boolean(tree), el => el.pl(member?.kind === "tree" ? 44 : 22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree && !grove, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
           // Grove: the Grove row's avatar is the Grove leaf.
+          .when(Boolean(grove), el => el.child(this.groveChevron(grove, t)))
           .when(Boolean(grove), el => el.child(h_flex().size(18).flex_none().rounded(5).bg(GROVE_GREEN).items_center().justify_center().child(svg("mods/grove-spaces/leaf.svg").size(12).text_color("#ffffff"))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(label))
           .child(grove ? this.groveTail(grove, t) : g ? this.gitTail(g, tree, label, t, member?.grove) : div().flex_1())

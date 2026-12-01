@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Focused view: agents outside any Grove list exactly as stock Herdr (no MAIN / WORKTREES); each Grove is a fold with its lead agents, then a fold per Tree with that Tree's agents. Both lists use a `── GROVES ──` separator, and the Grove row's fold chevron sits at the front.
 - The demo Grove is a feature, `checkout-retry` (`DEMO_GROVE` picks another), and the demo builds a new Grove inside an existing demo workspace.
 - README: a screenshot of the sidebar showing what grove-herdr adds, in place of the private mockup link.
 

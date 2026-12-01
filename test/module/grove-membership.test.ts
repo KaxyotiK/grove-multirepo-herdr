@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   configCandidates,
-  groupAgents,
+  groveAgents,
   GroveMembership,
   membership,
   mostUrgent,
@@ -11,8 +11,6 @@ import {
   parseWorkspace,
   parseGroveRecord,
   repoFromTree,
-  sectionAgents,
-  agentSection,
   spacePlace,
 } from '../../mods/grove-spaces/grove.js';
 
@@ -214,43 +212,7 @@ test('spacePlace prefers the first terminal’s live folder', () => {
   assert.equal(spacePlace(s, [{ tab: 'other', cwd: '/x' }]), '/made');
 });
 
-test('groupAgents merges a Grove’s spaces into one group and prefixes rows', () => {
-  const agent = (address: string, space: string, space_name = space) => ({ address, space, space_name });
-  const list = [agent('t1', 'fe'), agent('t2', 'plain'), agent('t3', 'root', 'thing'), agent('t4', 'be')];
-  const folders: Record<string, string> = {
-    fe: '/w/groves/thing/trees/thing@frontend',
-    root: '/w/groves/thing',
-    be: '/w/groves/thing/trees/thing@backend',
-  };
-  const { list: out, info } = groupAgents(list, (id: string) => (folders[id] ? membership(folders[id]!, ws) : null));
-  assert.deepEqual(out.map((a: any) => a.address), ['t1', 't3', 't4', 't2']);
-  assert.equal(info.get('t1').label, 'thing');
-  assert.equal(info.get('t1').id, info.get('t4').id);
-  assert.equal(info.get('t1').prefix, 'frontend');
-  assert.equal(info.get('t3').prefix, 'thing', 'the root’s agents are labelled with the Grove');
-  assert.equal(info.get('t2').prefix, null);
-  assert.equal(info.get('t2').label, 'plain');
-});
 
-test('the agents list sections MAIN, WORKTREES, then each Grove, keeping urgency order inside', () => {
-  const thing = membership('/w/groves/thing/trees/thing@backend', ws);
-  const root = membership('/w/groves/thing', ws);
-  const by: Record<string, any> = {
-    t1: agentSection(null, true), // a worktree, most urgent overall
-    t2: agentSection(thing, false),
-    t3: agentSection(null, false),
-    t4: agentSection(root, false),
-  };
-  const list = ['t1', 't2', 't3', 't4'].map((address) => ({ address }));
-  const { list: out, sections } = sectionAgents(list, (a: any) => by[a.address]);
-  assert.deepEqual(sections.map((s: any) => s.kind), ['main', 'worktrees', 'grove']);
-  assert.deepEqual(out.map((a: any) => a.address), ['t3', 't1', 't2', 't4']);
-  assert.equal(sections[2].label, 'thing');
-  assert.equal(sections[2].prefix, undefined, 'a section carries no prefix: each agent has its own');
-  assert.equal(by.t2.prefix, 'backend');
-  assert.equal(by.t4.prefix, 'thing');
-  assert.equal(agentSection(thing, true).kind, 'grove', 'a Tree is a worktree too, but its Grove wins');
-});
 
 test('the folder shape makes a Grove; a record refines it with treeOrder and hides a non-active one', async () => {
   const files: Record<string, string> = {
@@ -289,4 +251,24 @@ test('parseGroveRecord reads state and treeOrder, first mention wins', () => {
   assert.deepEqual(r, { state: 'active', order: ['g@a', 'g@b'] });
   assert.equal(parseGroveRecord('{', 'g'), null);
   assert.equal(parseGroveRecord(JSON.stringify({ kind: 'workspace', name: 'g' }), 'g'), null);
+});
+
+test('groveAgents keeps non-Grove agents for the stock list and nests a Grove: lead, then Trees in treeOrder', () => {
+  const m = (f: string, order: number | null = null) => ({ ...membership(f, ws)!, order });
+  const bySpace: Record<string, any> = {
+    root: m('/w/groves/thing'),
+    fe: m('/w/groves/thing/trees/thing@frontend', 1),
+    be: m('/w/groves/thing/trees/thing@backend', 0),
+  };
+  const a = (address: string, space: string) => ({ address, space });
+  const list = [a('t1', 'fe'), a('t2', 'plain'), a('t3', 'root'), a('t4', 'be'), a('t5', 'fe'), a('t6', 'other')];
+  const { plain, groves } = groveAgents(list, (s: string) => bySpace[s] ?? null);
+  assert.deepEqual(plain.map((x: any) => x.address), ['t2', 't6']);
+  assert.equal(groves.length, 1);
+  assert.equal(groves[0].name, 'thing');
+  assert.deepEqual(groves[0].lead.map((x: any) => x.address), ['t3']);
+  assert.deepEqual(groves[0].trees.map((t: any) => [t.repo, t.agents.map((x: any) => x.address)]), [
+    ['backend', ['t4']],
+    ['frontend', ['t1', 't5']],
+  ]);
 });
