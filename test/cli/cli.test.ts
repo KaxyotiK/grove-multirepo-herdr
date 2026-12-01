@@ -310,11 +310,10 @@ test('run refuses an unknown Tree, or no agent with no default, before touching 
   assert.equal(w.run('run', w.groveRoot, '--tree', 'frontend', '--agent', 'claude').status, 0);
 });
 
-test('status warns when Grove has no active record of the Grove, which the sidebar needs', () => {
-  const w = makeWorld({ record: false });
-  const r = w.run('status', w.groveRoot, '--json');
-  assert.equal(r.status, 0);
-  assert.match(r.json.warnings.join('\n'), /no record of this Grove/);
-  const ok = makeWorld();
-  assert.doesNotMatch(ok.run('status', ok.groveRoot, '--json').json.warnings.join('\n'), /record/);
+test('status warns only when Grove’s record says the Grove is not active', () => {
+  const plain = makeWorld({ record: false });
+  assert.doesNotMatch(plain.run('status', plain.groveRoot, '--json').json.warnings.join('\n'), /record/, 'grove new writes no record; that is normal');
+  const w = makeWorld();
+  writeFileSync(join(w.workspace, '.grove', 'groves', 'thing.json'), JSON.stringify({ kind: 'grove', name: 'thing', state: 'archived' }));
+  assert.match(w.run('status', w.groveRoot, '--json').json.warnings.join('\n'), /says it is archived/);
 });

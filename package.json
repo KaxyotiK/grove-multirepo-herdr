@@ -1,8 +1,7 @@
 {
   "name": "grove-multirepo-herdr",
   "version": "0.1.0",
-  "private": true,
-  "description": "Project a Grove and its Trees into Herdr workspaces",
+  "description": "Project a Grove and its Trees into the Herdr app: two sidebar mods and the grove-herdr CLI",
   "license": "MIT",
   "author": "KaxyotiK",
   "repository": {
@@ -37,10 +36,12 @@
     "test": "node --test 'test/module/*.test.ts' 'test/cli/*.test.ts'",
     "verify": "npm run typecheck && npm run build && npm test",
     "clean": "rm -rf dist",
-    "sync:mods": "cp mods/grove-spaces/grove.js mods/grove-agents/grove.js"
+    "sync:mods": "cp mods/grove-spaces/grove.js mods/grove-agents/grove.js",
+    "prepublishOnly": "npm run verify"
   },
   "devDependencies": {
     "typescript": "^5.7.0",
     "@types/node": "^24.0.0"
-  }
+  },
+  "homepage": "https://github.com/KaxyotiK/grove-multirepo-herdr#readme"
 }
