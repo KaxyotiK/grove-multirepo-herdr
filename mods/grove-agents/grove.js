@@ -107,37 +107,83 @@ export function membership(folder, ws, machine = null) {
   return null;
 }
 
-// Reads and caches workspace configs. `read(path, machine)` resolves with the file's text or
-// null when absent (the mods pass Herdr's readTextFile). Lookups are synchronous and answer
-// from the cache; `load` fills it. A config is read again after `maxAge` ms, so a changed
-// layout is picked up without a restart.
+// Grove's own record of a Grove: `<workspace>/.grove/groves/<grove>.json`.
+export function groveRecordPath(ws, grove) {
+  return `${ws.root === "/" ? "" : ws.root}/.grove/groves/${grove}.json`;
+}
+
+// The parts of a Grove record membership needs, or null when it is not that Grove's record.
+// `order`: its Tree names in Grove's treeOrder, first mention wins.
+export function parseGroveRecord(text, grove) {
+  let raw;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (!raw || typeof raw !== "object" || raw.kind !== "grove" || raw.name !== grove) return null;
+  const order = [];
+  for (const t of Array.isArray(raw.treeOrder) ? raw.treeOrder : []) {
+    if (typeof t?.tree === "string" && !order.includes(t.tree)) order.push(t.tree);
+  }
+  return { state: raw.state === "active" ? "active" : String(raw.state ?? "unknown"), order };
+}
+
+const isConfig = (path) => path.endsWith("/.grove/config.json");
+
+// Reads and caches the Grove files membership depends on: the workspace config above a
+// folder, then, for a folder in a Grove's shape, Grove's record of that Grove. A space is a
+// Grove member only when Grove has an active record for that Grove: the folder's shape alone
+// is not enough. `read(path, machine)` resolves with the file's text or null when absent (the
+// mods pass Herdr's readTextFile). Lookups are synchronous and answer from the cache; `load`
+// fills it. A file is read again after `maxAge` ms, so a changed layout, a new Grove or an
+// archived one is picked up without a restart.
 export class GroveMembership {
   constructor(read, { maxAge = 60000, now = () => Date.now() } = {}) {
     this.read = read;
     this.maxAge = maxAge;
     this.now = now;
-    this.files = new Map(); // JSON([machine, path]) -> { ws: parsed | null, at } ; absent: never read
+    this.files = new Map(); // JSON([machine, path]) -> { value: parsed | null, at } ; absent: never read
     this.loading = new Set();
   }
 
-  // The member a folder is, null when it is in no Grove, undefined while its configs load.
-  lookup(machine, folder) {
+  entry(machine, path) {
+    return this.files.get(JSON.stringify([machine ?? null, path]));
+  }
+
+  // The folder's membership by shape and the record it needs, without the record's verdict:
+  // undefined while a config is unread, null outside every Grove.
+  shape(machine, folder) {
     for (const path of configCandidates(folder)) {
-      const entry = this.files.get(JSON.stringify([machine ?? null, path]));
-      if (!entry) return undefined;
+      const e = this.entry(machine, path);
+      if (!e) return undefined;
       // The nearest workspace decides: a Grove workspace inside another is its own.
-      if (entry.ws) return membership(folder, entry.ws, machine);
+      if (e.value) {
+        const m = membership(folder, e.value, machine);
+        return m ? { m, record: groveRecordPath(e.value, m.grove) } : null;
+      }
     }
     return null;
   }
 
+  // The member a folder is, null when it is in no Grove, undefined while its files load.
+  lookup(machine, folder) {
+    const found = this.shape(machine, folder);
+    if (!found) return found;
+    const r = this.entry(machine, found.record);
+    if (!r) return undefined;
+    if (!r.value || r.value.state !== "active") return null;
+    const i = found.m.kind === "tree" ? r.value.order.indexOf(found.m.tree) : -1;
+    return { ...found.m, order: i < 0 ? null : i };
+  }
+
   due(machine, folder) {
     const now = this.now();
-    return configCandidates(folder).filter((path) => {
+    const stale = (path) => {
       const k = JSON.stringify([machine ?? null, path]);
-      const entry = this.files.get(k);
-      return !this.loading.has(k) && (!entry || now - entry.at > this.maxAge);
-    });
+      const e = this.files.get(k);
+      return !this.loading.has(k) && (!e || now - e.at > this.maxAge);
+    };
+    const paths = configCandidates(folder).filter(stale);
+    const found = this.shape(machine, folder);
+    if (found && stale(found.record)) paths.push(found.record);
+    return paths;
   }
 
   // Whether `load` has anything to read for this folder (cheap; call it before spawning).
@@ -145,28 +191,34 @@ export class GroveMembership {
     return this.due(machine, folder).length > 0;
   }
 
-  // Reads every config `folder` could depend on that is missing or old. Resolves with
-  // true when anything it knew changed (the caller redraws then).
+  // Reads every file `folder` depends on that is missing or old: the configs, then the
+  // record they lead to. Resolves with true when anything it knew changed.
   async load(machine, folder) {
-    const due = this.due(machine, folder);
-    if (!due.length) return false;
     let changed = false;
-    await Promise.all(due.map(async (path) => {
-      const k = JSON.stringify([machine ?? null, path]);
-      this.loading.add(k);
-      let ws = null;
-      try {
-        const text = await this.read(path, machine ?? null);
-        ws = text == null ? null : parseWorkspace(text, workspaceRootOf(path));
-      } catch {
-        // Unreadable (a machine away): not a Grove for now, asked again after maxAge.
-        ws = null;
-      }
-      this.loading.delete(k);
-      const before = this.files.get(k);
-      if (!before || JSON.stringify(before.ws) !== JSON.stringify(ws)) changed = true;
-      this.files.set(k, { ws, at: this.now() });
-    }));
+    for (let round = 0; round < 2; round++) {
+      const due = this.due(machine, folder);
+      if (!due.length) break;
+      await Promise.all(due.map(async (path) => {
+        const k = JSON.stringify([machine ?? null, path]);
+        this.loading.add(k);
+        let value = null;
+        try {
+          const text = await this.read(path, machine ?? null);
+          if (text != null) {
+            value = isConfig(path)
+              ? parseWorkspace(text, workspaceRootOf(path))
+              : parseGroveRecord(text, path.split("/").pop().replace(/\.json$/, ""));
+          }
+        } catch {
+          // Unreadable (a machine away): not a Grove for now, asked again after maxAge.
+          value = null;
+        }
+        this.loading.delete(k);
+        const before = this.files.get(k);
+        if (!before || JSON.stringify(before.value) !== JSON.stringify(value)) changed = true;
+        this.files.set(k, { value, at: this.now() });
+      }));
+    }
     return changed;
   }
 }
@@ -198,7 +250,11 @@ export function nestGroves(rows, memberOf) {
     done.add(m.key);
     const all = byKey.get(m.key);
     const lead = all.find((x) => x.m.kind === "root") ?? null;
-    const kids = all.filter((x) => x !== lead);
+    // Trees in Grove's own order (treeOrder), anything it does not list after them.
+    const kids = all.filter((x) => x !== lead)
+      .map((x, n) => ({ x, n }))
+      .sort((a, b) => (a.x.m.order ?? Infinity) - (b.x.m.order ?? Infinity) || a.n - b.n)
+      .map(({ x }) => x);
     const repos = new Set(all.filter((x) => x.m.kind === "tree").map((x) => x.m.repo));
     const grove = {
       key: m.key,

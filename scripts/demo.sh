@@ -80,6 +80,23 @@ JSON
   done
 fi
 
+# Grove's record of the Grove: the mods show a Grove only when Grove has an active record.
+if [ ! -f "$dir/.grove/groves/$grove.json" ]; then
+  mkdir -p "$dir/.grove/groves"
+  cat >"$dir/.grove/groves/$grove.json" <<JSON
+{
+  "kind": "grove",
+  "schemaVersion": 3,
+  "name": "$grove",
+  "state": "active",
+  "treeOrder": [
+    { "repositoryId": "demo-frontend", "tree": "$grove@frontend" },
+    { "repositoryId": "demo-backend", "tree": "$grove@backend" }
+  ]
+}
+JSON
+fi
+
 grove-herdr open "$root"
 
 agent "$(ledger_id "$grove@backend")" "$root/trees/$grove@backend" "Approve migration?" blocked "Approve migration?"

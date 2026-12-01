@@ -34,6 +34,13 @@ function baseReport(grove: Grove, ledger: Ledger | null, version: string, home: 
     plan,
     warnings: [
       ...warnings,
+      ...(grove.record === 'active'
+        ? []
+        : [
+            grove.config === null
+              ? 'no Grove workspace config (.grove/config.json) above this Grove, so the Grove sidebar will not show it as a Grove'
+              : `Grove has ${grove.record ? `a ${grove.record}` : 'no'} record of this Grove (.grove/groves/${grove.name}.json), so the Grove sidebar will not show it as a Grove`,
+          ]),
       ...(grove.skipped.length > 0
         ? [`${grove.skipped.length} folder${grove.skipped.length === 1 ? '' : 's'} where a Tree would be ${grove.skipped.length === 1 ? 'does' : 'do'} not follow the Tree naming convention and ${grove.skipped.length === 1 ? 'was' : 'were'} not projected: ${grove.skipped.join(', ')}`]
         : []),
