@@ -252,7 +252,7 @@ test('the agents list sections MAIN, WORKTREES, then each Grove, keeping urgency
   assert.equal(agentSection(thing, true).kind, 'grove', 'a Tree is a worktree too, but its Grove wins');
 });
 
-test('a folder in a Grove’s shape is a member only when Grove has an active record of that Grove', async () => {
+test('the folder shape makes a Grove; a record refines it with treeOrder and hides a non-active one', async () => {
   const files: Record<string, string> = {
     '/w/.grove/config.json': CONFIG,
     '/w/.grove/groves/live.json': record('live', 'active', ['live@b', 'live@a']),
@@ -265,9 +265,11 @@ test('a folder in a Grove’s shape is a member only when Grove has an active re
     return gm.lookup(null, f);
   };
   assert.equal((await at('/w/groves/live/trees/live@a'))?.order, 1, 'its place in treeOrder');
-  assert.equal(await at('/w/groves/ghost/trees/ghost@a'), null, 'no record: only the shape of a Grove');
+  const plain = await at('/w/groves/fresh/trees/fresh@a');
+  assert.equal(plain?.kind, 'tree', 'grove new writes no record: the shape decides, as Grove does');
+  assert.equal(plain?.order, null);
   assert.equal(await at('/w/groves/old/trees/old@a'), null, 'an archived Grove is not shown as one');
-  assert.equal(await at('/w/groves/liar'), null, 'a record must name its own Grove');
+  assert.equal((await at('/w/groves/liar'))?.kind, 'root', 'a record naming another Grove is not this one’s: ignored');
 });
 
 test('nestGroves lists a Grove’s Trees in Grove’s treeOrder', () => {

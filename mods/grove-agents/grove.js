@@ -128,9 +128,10 @@ export function parseGroveRecord(text, grove) {
 const isConfig = (path) => path.endsWith("/.grove/config.json");
 
 // Reads and caches the Grove files membership depends on: the workspace config above a
-// folder, then, for a folder in a Grove's shape, Grove's record of that Grove. A space is a
-// Grove member only when Grove has an active record for that Grove: the folder's shape alone
-// is not enough. `read(path, machine)` resolves with the file's text or null when absent (the
+// folder, then, for a folder in a Grove's shape, Grove's record of that Grove. Grove knows a
+// Grove by its folder (`grove new` writes no record; `grove show` reports metadata null), so
+// the shape decides. The record, which Grove writes once a Grove has settings, refines it:
+// its treeOrder orders the Trees, and a state other than active hides the Grove. `read(path, machine)` resolves with the file's text or null when absent (the
 // mods pass Herdr's readTextFile). Lookups are synchronous and answer from the cache; `load`
 // fills it. A file is read again after `maxAge` ms, so a changed layout, a new Grove or an
 // archived one is picked up without a restart.
@@ -168,7 +169,8 @@ export class GroveMembership {
     if (!found) return found;
     const r = this.entry(machine, found.record);
     if (!r) return undefined;
-    if (!r.value || r.value.state !== "active") return null;
+    if (!r.value) return { ...found.m, order: null };
+    if (r.value.state !== "active") return null;
     const i = found.m.kind === "tree" ? r.value.order.indexOf(found.m.tree) : -1;
     return { ...found.m, order: i < 0 ? null : i };
   }
