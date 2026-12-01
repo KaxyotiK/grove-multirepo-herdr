@@ -4,28 +4,15 @@ Project a Grove and its Trees into the [Herdr](https://herdr.dev) desktop app (h
 
 This is the Herdr counterpart of [grove-multirepo-cmux](https://github.com/KaxyotiK/grove-multirepo-cmux). Grove is the source of truth; this wrapper does no Git work of its own and never removes a checkout. It lives outside the Grove CLI because Grove's constitution (§III, §VI) excludes sockets, remote control of agent sessions, and projection code from the CLI runtime. It targets the new Herdr app, not the older `herdr` 0.9.x terminal multiplexer.
 
-```text
-Spaces
-  repos                             ← spaces outside any Grove come first
-  ── GROVES ──
-  thing                 2 repos     ← Grove root space, folder groves/thing
-    ├ frontend          ↑2          ← Tree space, folder groves/thing/trees/thing@frontend
-    └ backend                       ← Tree space, folder groves/thing/trees/thing@backend
+<img src="docs/images/sidebar.png" alt="Herdr's sidebar with grove-herdr: an ordinary space and its agent first, then a GROVES section listing the Grove thing with its frontend and backend Trees, and in the Agents list a matching GROVES section with each agent named by its Tree's repo" width="300" align="right">
 
-Agents
-  ▾ MAIN 4
-  ▾ WORKTREES 1
-  ── GROVES ──
-  ▾ thing 3
-      Blocked 1
-        backend  · Approve migration?
-      Working 1
-        frontend · Port retry logic to v2
-      Idle 1
-        thing    · Lead across repos
-```
+What grove-herdr adds to Herdr's sidebar, shown here with the demo (`scripts/demo.sh`):
 
-This is the mockup the mods were built to: https://claude.ai/artifact/HUGrSo9EuFpGxV3ukzC1WL (private).
+- **Spaces:** ordinary spaces (`website`) keep their place. Below them, a **GROVES** section lists each Grove: the root space with the Grove leaf and its repo count, and under it one row per Tree, named by its repo, with its branch's ahead/behind and its agents' state (`frontend` ↑2 and working, `backend` blocked).
+- **Agents:** MAIN and WORKTREES as before, then the same **GROVES** section, one group per Grove, split by state, each agent named by its Tree's repo (`backend · Approve migration?`) or, in the root, by the Grove (`thing · Lead across repos`).
+
+<br clear="right">
+
 
 ## The mods
 

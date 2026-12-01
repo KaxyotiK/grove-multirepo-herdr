@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README: a screenshot of the sidebar showing what grove-herdr adds, in place of the private mockup link.
+
 ## 0.1.0 (2026-12-01)
 
 - `grove-spaces` mod: a copy of the shipped `spaces` sidebar (herdr-app 0.1.18) that nests each Tree space under its Grove root space, confirmed by the workspace's `.grove/config.json` layout; a non-selectable Grove header when no root space is open; a Grove row with the Grove leaf, "N repos", fold, and the count and most urgent state when folded; a state dot on each Tree row.
