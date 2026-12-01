@@ -1,14 +1,15 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 //
-// grove-agents: a copy of Herdr's shipped `agents` mod (herdr-app 0.1.18) whose grouped view
-// gathers a Grove's spaces into one group named after the Grove, each row led by its Tree's
-// repo (see ./grove.js). Every Grove change is marked "Grove:"; the rest is the shipped mod.
+// grove-agents: a copy of Herdr's shipped `agents` mod (herdr-app 0.1.18). Its priority view
+// is sectioned MAIN, one section per Grove, WORKTREES, each split by state; its grouped view
+// gathers a Grove's spaces into one group named after the Grove. Rows in a Grove are led by
+// their Tree's repo (see ./grove.js). Every Grove change is marked "Grove:".
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, readTextFile } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, readTextFile, exec } from "herdr";
 // Grove: membership and the grouping step.
-import { GroveMembership, groupAgents, spacePlace } from "./grove.js";
+import { GroveMembership, groupAgents, spacePlace, sectionAgents, agentSection } from "./grove.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -70,7 +71,7 @@ const SORTS = [
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
-const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
+const SECTION = { 4: "Blocked", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
 function duration(ms) {
@@ -101,6 +102,9 @@ export default class Agents extends View {
     cx.timer.every(30000, (cx) => cx.notify());
     // Grove: workspace configs read so far (cached; each read again after a minute).
     this.groves = new GroveMembership((path, on) => readTextFile(path, { on }));
+    // Grove: whether each place is a linked worktree (for the WORKTREES section).
+    this.linked = new Map(); // JSON([machine, folder]) -> { linked, at }
+    this.linking = new Set();
     cx.timer.every(1000, (cx) => this.loadGroves(cx));
     this.loadGroves(cx);
   }
@@ -111,7 +115,28 @@ export default class Agents extends View {
     for (const s of spaces()) {
       const folder = spacePlace(s, ps);
       if (folder && this.groves.needs(s.machine ?? null, folder)) cx.spawn(async (cx) => { if (await this.groves.load(s.machine ?? null, folder)) cx.notify(); });
+      if (folder) this.loadLinked(s.machine ?? null, folder, cx);
     }
+  }
+
+  // Grove: one ref-only git read per place, again after a minute.
+  loadLinked(on, folder, cx) {
+    const key = JSON.stringify([on, folder]);
+    const known = this.linked.get(key);
+    if (this.linking.has(key) || (known && Date.now() - known.at < 60000)) return;
+    this.linking.add(key);
+    cx.spawn(async (cx) => {
+      let linked = false;
+      try {
+        const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], { cwd: folder, on });
+        const [common, top] = r.stdout.split("\n");
+        linked = r.code === 0 && Boolean(common) && common !== `${top}/.git`;
+      } catch {}
+      this.linking.delete(key);
+      const changed = known?.linked !== linked;
+      this.linked.set(key, { linked, at: Date.now() });
+      if (changed) cx.notify();
+    });
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -270,6 +295,16 @@ export default class Agents extends View {
     const members = new Map(spaces().map((s) => [s.id, this.groves.lookup(s.machine ?? null, spacePlace(s, ps)) ?? null]));
     const grouping = groupAgents(rest, (space) => (byPriority ? null : members.get(space)));
     if (!byPriority) rest = grouping.list;
+    // Grove: the priority view is sectioned MAIN, each Grove, WORKTREES (most urgent first inside).
+    const spaceById = new Map(spaces().map((s) => [s.id, s]));
+    const sectionOf = (a) => {
+      const s = spaceById.get(a.space);
+      const linked = s ? this.linked.get(JSON.stringify([s.machine ?? null, spacePlace(s, ps)]))?.linked : false;
+      return agentSection(members.get(a.space) ?? null, linked);
+    };
+    const sectioning = byPriority ? sectionAgents(rest, sectionOf) : null;
+    if (sectioning) rest = sectioning.list;
+    const sectionPrefix = new Map(sectioning ? sectioning.sections.flatMap((sec) => sec.members.map((a) => [a.address, sec.prefix])) : []);
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
@@ -368,7 +403,9 @@ export default class Agents extends View {
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
-      const plain = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
+      // Grove: in a Grove's section the row is named by its Tree's repo (the root: the Grove).
+      const own = byPriority && !isPinned ? sectionPrefix.get(a.address) : null;
+      const plain = full ? own || a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
       // Grove: under a Grove's header, the row says which Tree (or the Grove root) it is in.
       const prefix = full ? null : grouping.info.get(a.address)?.prefix;
       const name = prefix ? `${prefix} \u00b7 ${plain}` : plain;
@@ -408,7 +445,7 @@ export default class Agents extends View {
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
     // space are next to each other in agents(), so neighbours make a group.
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
-    for (const a of rest) {
+    for (const a of byPriority ? [] : rest) {
       const r = rankOf(a) || RANK.idle;
       const g = grouping.info.get(a.address);
       const id = byPriority ? `sec-${r}` : g.id;
@@ -443,9 +480,47 @@ export default class Agents extends View {
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
     };
+    // Grove: a priority section's header: MAIN, a Grove (tagged "grove"), WORKTREES. It folds
+    // the section; folded, it says how many are in the most urgent state ("1 blocked").
+    const WORD = { blocked: "blocked", done: "done", working: "working" };
+    const sectionHeader = (sec) => {
+      const id = `sec-${sec.id}`;
+      const open = !this.folded.has(id);
+      const ranks = sec.members.map((a) => rankOf(a) || RANK.idle);
+      const topRank = Math.max(...ranks);
+      const topStatus = SECTION_STATUS[topRank];
+      const many = ranks.filter((r) => r === topRank).length;
+      return h_flex().id(id).mx(6).px(8).pt(10).pb(4).flex_none().gap(7).items_center()
+        .border_b(1).border_color(t.border).text_size(11).font_medium().text_color(t.muted).cursor_pointer()
+        .hover((s) => s.text_color(t.foreground))
+        .on_click((_e, cx) => { open ? this.folded.add(id) : this.folded.delete(id); cx.notify(); })
+        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(10).flex_none())
+        .child(div().truncate().child(sec.label.toUpperCase()))
+        .child(div().text_color(t.dim).child(String(sec.members.length)))
+        .child(div().flex_1())
+        .when(open && sec.kind === "grove", (el) => el.child(div().flex_none().text_color(t.dim).child("grove")))
+        .when(!open && Boolean(topStatus), (el) => el.child(div().flex_none().text_color(t[topStatus] ?? t.dim).child(`${many} ${WORD[topStatus]}`)));
+    };
+    // Grove: inside a section, one group per state, most urgent first.
+    const states = (sec) => {
+      const subs = [];
+      for (const a of sec.members) {
+        const r = rankOf(a) || RANK.idle;
+        if (subs.at(-1)?.r === r) subs.at(-1).members.push(a);
+        else subs.push({ r, members: [a] });
+      }
+      return subs.flatMap((sub) => [
+        div().id(`sec-${sec.id}-${sub.r}`).px(10).pt(6).pb(2).flex_none().text_size(11).font_medium()
+          .text_color(t[SECTION_STATUS[sub.r]] ?? t.dim).child(`${SECTION[sub.r]} ${sub.members.length}`),
+        ...sub.members.flatMap(withKids),
+      ]);
+    };
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : [
+          ...groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]),
+          ...(sectioning ? sectioning.sections.flatMap((sec) => [sectionHeader(sec), ...(this.folded.has(`sec-${sec.id}`) ? [] : states(sec))]) : []),
+        ];
 
     return v_flex()
       .size_full()

@@ -231,3 +231,27 @@ export function groupAgents(list, memberOfSpace) {
   }
   return { list: order.flatMap((id) => buckets.get(id)), info };
 }
+
+// The Agents list's default (priority) view: sections MAIN, then one per Grove, then
+// WORKTREES, each keeping the list's order (most urgent first) inside it. `sectionOf(a)`:
+// { id, label, kind: "main" | "grove" | "worktrees", prefix }. Returns the regrouped list
+// (for setAgentOrder) and the sections, each with its agents.
+export function sectionAgents(list, sectionOf) {
+  const sections = new Map();
+  for (const a of list) {
+    const s = sectionOf(a);
+    if (!sections.has(s.id)) sections.set(s.id, { ...s, members: [] });
+    sections.get(s.id).members.push(a);
+  }
+  const weight = { main: 0, grove: 1, worktrees: 2 };
+  const ordered = [...sections.values()].sort((x, y) => weight[x.kind] - weight[y.kind]);
+  return { list: ordered.flatMap((s) => s.members), sections: ordered };
+}
+
+// Where an agent's space goes in the priority view: its Grove's section when it is in one,
+// WORKTREES when it is a linked worktree outside any Grove, else MAIN.
+export function agentSection(member, linked) {
+  if (member) return { id: `grove-${member.key}`, label: member.grove, kind: "grove", prefix: member.kind === "tree" ? member.repo : member.grove };
+  if (linked) return { id: "worktrees", label: "Worktrees", kind: "worktrees", prefix: null };
+  return { id: "main", label: "Main", kind: "main", prefix: null };
+}

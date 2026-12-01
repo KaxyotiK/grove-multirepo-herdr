@@ -55,7 +55,8 @@ As built:
 - Both mods are cloned from herdr-app **0.1.18** (the shipped copies match the source at `33306dd`); each `mod.json` records `cloned_from: {name, version}`, and every Grove change in `main.js` is marked `Grove:`. Re-cloning means copying the new shipped `main.js` and re-applying those marked hunks. `grove-agents` also renames its self-opening sort popup from `agents` to `grove-agents`, as `mod.clone` would.
 - Membership is decided by the nearest `.grove/config.json` above a space's live folder (the first terminal's `cwd`, else the space folder), using its `layout.groves`, `layout.trees` and `conventions.tree`. A subfolder of a Tree is still that Tree; a folder in the Grove root but outside its Trees is the root. A folder whose name breaks the naming convention is not a member (Grove calls it loose content). Configs are cached and read again after a minute.
 - In `grove-spaces`, Grove members are left out of repo-worktree nesting (a Tree is a linked worktree of the repo's main checkout, and the Grove wins), then `nestGroves` gathers each Grove's spaces at the place of its first one. Ordering moves only real spaces; header rows are not spaces. In the narrow rail, header rows are dropped and the Tree spaces still show.
-- In `grove-agents`, the grouped view regroups agents by Grove before `setAgentOrder`, so navigation follows what is drawn. The Priority view is unchanged.
+- In `grove-agents`, the priority view (the default, as in the mockup) is sectioned MAIN, one per Grove, WORKTREES, each split by state, and the grouped view gathers each Grove's agents into one group; both regroup before `setAgentOrder`, so navigation follows what is drawn. WORKTREES needs to know which places are linked worktrees, so the mod reads `git rev-parse --git-common-dir --show-toplevel` once per place (again after a minute), the same ref-only read the shipped `spaces` mod makes.
+- `grove-spaces` follows the mockup's rows: the Grove leaf avatar (`mods/grove-spaces/leaf.svg`), "N repos" open and the count plus a state dot folded, and a state dot on each Tree row (the shipped rows show agent state only in the rail).
 
 ### 3. `grove-herdr` CLI (create, run, close)
 
@@ -87,10 +88,10 @@ The mods install into `~/.config/herdr-app/mods/grove-spaces` and `…/grove-age
 - **Cloning the shipped mods** means tracking upstream changes to `spaces` and `agents` (Herdr rewrites the shipped copies on start; personal copies do not update). Keep the Grove change small and isolated (one function plus one module) so re-cloning and re-applying is cheap; record the herdr-app version cloned from.
 - **Folder-shape membership** follows the live folder of a space's first terminal: an agent that `cd`s elsewhere moves its space out of the Grove. Acceptable; the ledger still knows which spaces grove-herdr made.
 
-## Open questions
+## Decisions
 
-Each has a default in 0.1.0, pending the owner's decision:
+The mockup answers what were listed here as open questions:
 
-- Grove root space: always create one (lead agent's home), or only the header row unless asked? **0.1.0:** `open` creates it; `--no-root` skips it, and the mod draws a header row when none is open.
-- Per-repo trunk spaces (`trunks/main@frontend`): show them, and where? **0.1.0:** not handled; a trunk space is an ordinary space (nested under its repo's space by the shipped rule).
-- A "New Grove" palette entry in the mod that runs `grove new` and `grove-herdr open`? **0.1.0:** none; the mods only read and render.
+- Grove root space: always created; it is the Grove's lead workspace (the mockup's `thing` row). `open --no-root` remains for a Grove without one, and the mod draws a header row then.
+- Per-repo trunk spaces: not part of the Grove view; a trunk space is an ordinary space (nested under its repo's space by the shipped rule).
+- "New Grove" palette entry: none; the mods only read and render.

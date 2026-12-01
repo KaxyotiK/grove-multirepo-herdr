@@ -10,6 +10,8 @@ import {
   nestGroves,
   parseWorkspace,
   repoFromTree,
+  sectionAgents,
+  agentSection,
   spacePlace,
 } from '../../mods/grove-spaces/grove.js';
 
@@ -226,4 +228,23 @@ test('groupAgents merges a Grove’s spaces into one group and prefixes rows', (
   assert.equal(info.get('t3').prefix, 'thing', 'the root’s agents are labelled with the Grove');
   assert.equal(info.get('t2').prefix, null);
   assert.equal(info.get('t2').label, 'plain');
+});
+
+test('the priority view sections agents MAIN, each Grove, WORKTREES, keeping urgency order inside', () => {
+  const thing = membership('/w/groves/thing/trees/thing@backend', ws);
+  const root = membership('/w/groves/thing', ws);
+  const by: Record<string, any> = {
+    t1: agentSection(null, true), // a worktree, most urgent overall
+    t2: agentSection(thing, false),
+    t3: agentSection(null, false),
+    t4: agentSection(root, false),
+  };
+  const list = ['t1', 't2', 't3', 't4'].map((address) => ({ address }));
+  const { list: out, sections } = sectionAgents(list, (a: any) => by[a.address]);
+  assert.deepEqual(sections.map((s: any) => s.kind), ['main', 'grove', 'worktrees']);
+  assert.deepEqual(out.map((a: any) => a.address), ['t3', 't2', 't4', 't1']);
+  assert.equal(sections[1].label, 'thing');
+  assert.equal(by.t2.prefix, 'backend');
+  assert.equal(by.t4.prefix, 'thing');
+  assert.equal(agentSection(thing, true).kind, 'grove', 'a Tree is a worktree too, but its Grove wins');
 });

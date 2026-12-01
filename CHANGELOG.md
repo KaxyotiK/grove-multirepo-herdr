@@ -2,8 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
-- `grove-spaces` mod: a copy of the shipped `spaces` sidebar (herdr-app 0.1.18) that nests each Tree space under its Grove root space, confirmed by the workspace's `.grove/config.json` layout; a non-selectable Grove header when no root space is open; a Grove row with "N repos", fold, and the most urgent state when folded.
-- `grove-agents` mod: a copy of the shipped `agents` list whose grouped view merges a Grove's spaces into one group named after the Grove, rows led by the Tree's repo, with `setAgentOrder` following the displayed order.
+- `grove-spaces` mod: a copy of the shipped `spaces` sidebar (herdr-app 0.1.18) that nests each Tree space under its Grove root space, confirmed by the workspace's `.grove/config.json` layout; a non-selectable Grove header when no root space is open; a Grove row with the Grove leaf, "N repos", fold, and the count and most urgent state when folded; a state dot on each Tree row.
+- `grove-agents` mod: a copy of the shipped `agents` list. The priority view is sectioned MAIN / one per Grove / WORKTREES, each split by state, with a "1 blocked"-style summary when folded; the grouped view merges a Grove's spaces into one group; rows in a Grove are led by the Tree's repo; `setAgentOrder` follows the displayed order.
 - Shared Grove membership module `grove.js`, carried by both mods.
 - `grove-herdr open | sync | status | close | run`: grove-cmux's projection engine on Herdr. One observe → classify → execute pass, a ledger written after every `space.new`, nothing adopted by path, close by ledgered id with verification. Drives `herdr-app do space.new | space.close | tab.new` with `focus: false`, `herdr-app ls`, and `hc wait`.
 - `grove-herdr install | uninstall`: copy the mods and a cloned `grove` layout into Herdr's home without switching to it; remove only unedited files that install wrote.

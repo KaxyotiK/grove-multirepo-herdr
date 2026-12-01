@@ -79,6 +79,9 @@ export function glyph(status) {
   return status === "blocked" || status === "done" ? "●" : "·";
 }
 
+// Grove: the Grove avatar's color.
+const GROVE_GREEN = "#2f7d54";
+
 export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
@@ -499,8 +502,8 @@ export default class Spaces extends View {
   groveTail(grove, t) {
     const folded = this.grovesFolded.has(grove.key);
     return h_flex().flex_auto().min_w(0).gap(6).justify_end().items_center().text_size(11.5).text_color(t.dim)
-      .child(div().flex_none().child(`${grove.repos} repo${grove.repos === 1 ? "" : "s"}`))
-      .when(folded && Boolean(grove.status) && grove.status !== "idle", (el) => el.child(div().flex_none().text_color(tone(t, grove.status)).child("●")))
+      .child(div().flex_none().child(folded ? String(grove.repos) : `${grove.repos} repo${grove.repos === 1 ? "" : "s"}`))
+      .when(folded && Boolean(grove.status) && grove.status !== "idle", (el) => el.child(div().size(7).flex_none().rounded(4).bg(tone(t, grove.status))))
       .child(div().id(`grove-fold-${grove.key}`).flex_none().px(2).rounded(4).hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
@@ -518,7 +521,7 @@ export default class Spaces extends View {
   groveHeader({ grove }, t) {
     return h_flex().id(`grove-${grove.key}`).px(8).h(30).flex_none().gap(9).items_center().rounded(8)
       .child(h_flex().size(18).flex_none().rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-        .child(svg("mods/workspace-chrome/layers.svg").size(11).text_color(t.dim)))
+        .child(svg("mods/grove-spaces/leaf.svg").size(12).text_color(t.dim)))
       .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.muted).child(grove.name))
       .child(this.groveTail(grove, t));
   }
@@ -576,9 +579,13 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
+          .when(!tree && !grove, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
+          // Grove: the Grove row's avatar is the Grove leaf.
+          .when(Boolean(grove), el => el.child(h_flex().size(18).flex_none().rounded(5).bg(GROVE_GREEN).items_center().justify_center().child(svg("mods/grove-spaces/leaf.svg").size(12).text_color("#ffffff"))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(label))
-          .child(grove ? this.groveTail(grove, t) : g ? this.gitTail(g, tree, label, t, member?.grove) : div().flex_1()),
+          .child(grove ? this.groveTail(grove, t) : g ? this.gitTail(g, tree, label, t, member?.grove) : div().flex_1())
+          // Grove: a Tree row shows its agents' most urgent state.
+          .when(member?.kind === "tree" && Boolean(w.status) && w.status !== "idle", el => el.child(div().size(7).flex_none().rounded(4).bg(tone(t, w.status)))),
       );
   }
 
