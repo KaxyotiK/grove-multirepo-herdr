@@ -244,6 +244,7 @@ test('the priority view sections agents MAIN, each Grove, WORKTREES, keeping urg
   assert.deepEqual(sections.map((s: any) => s.kind), ['main', 'grove', 'worktrees']);
   assert.deepEqual(out.map((a: any) => a.address), ['t3', 't2', 't4', 't1']);
   assert.equal(sections[1].label, 'thing');
+  assert.equal(sections[1].prefix, undefined, 'a section carries no prefix: each agent has its own');
   assert.equal(by.t2.prefix, 'backend');
   assert.equal(by.t4.prefix, 'thing');
   assert.equal(agentSection(thing, true).kind, 'grove', 'a Tree is a worktree too, but its Grove wins');

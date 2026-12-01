@@ -306,7 +306,8 @@ export default class Agents extends View {
     };
     const sectioning = sectionAgents(rest, sectionOf);
     rest = sectioning.list;
-    const sectionPrefix = new Map(sectioning.sections.flatMap((sec) => sec.members.map((a) => [a.address, sec.prefix])));
+    // Each agent's own prefix (its Tree's repo): a section's first agent speaks only for itself.
+    const sectionPrefix = new Map(rest.map((a) => [a.address, sectionOf(a).prefix]));
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 

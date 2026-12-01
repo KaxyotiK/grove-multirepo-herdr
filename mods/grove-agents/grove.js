@@ -240,7 +240,8 @@ export function sectionAgents(list, sectionOf) {
   const sections = new Map();
   for (const a of list) {
     const s = sectionOf(a);
-    if (!sections.has(s.id)) sections.set(s.id, { ...s, members: [] });
+    // A section is its id, label and kind; `prefix` belongs to each agent, not the section.
+    if (!sections.has(s.id)) sections.set(s.id, { id: s.id, label: s.label, kind: s.kind, members: [] });
     sections.get(s.id).members.push(a);
   }
   const weight = { main: 0, grove: 1, worktrees: 2 };
