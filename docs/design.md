@@ -6,20 +6,20 @@ Sources read: the app's guide `defaults/AGENTS.md` (also written to `~/.config/h
 
 ## Target layout
 
-`grove new thing --repo frontend --repo backend` should appear as:
+`grove new checkout-retry --repo frontend --repo backend` should appear as:
 
 ```text
 Spaces
-  thing                 2 repos     ← Grove root space (lead agent), folder groves/thing
-    ├ frontend          ↑2  ●       ← Tree space, folder groves/thing/trees/thing@frontend
-    └ backend               ●       ← Tree space, folder groves/thing/trees/thing@backend
+  checkout-retry        2 repos     ← Grove root space (lead agent), folder groves/checkout-retry
+    ├ frontend          ↑2  ●       ← Tree space, folder groves/checkout-retry/trees/checkout-retry@frontend
+    └ backend               ●       ← Tree space, folder groves/checkout-retry/trees/checkout-retry@backend
 
 Agents
   ▾ MAIN …
-  ▾ THING 3                       ← one group per Grove
+  ▾ checkout-retry 3              ← one group per Grove
       Blocked  backend  · Approve migration?
       Working  frontend · Port retry logic to v2
-      Idle     thing    · Lead across repos
+      Idle     checkout-retry · Lead across repos
 ```
 
 Collapsed, the Grove row shows its Tree count and the most urgent agent state (blocked > done > working > idle, the app's own rule), and its Agents group shows a one-line summary. Mockup: https://claude.ai/artifact/HUGrSo9EuFpGxV3ukzC1WL (private).
@@ -92,6 +92,6 @@ The mods install into `~/.config/herdr-app/mods/grove-spaces` and `…/grove-age
 
 The mockup answers what were listed here as open questions:
 
-- Grove root space: always created; it is the Grove's lead workspace (the mockup's `thing` row). `open --no-root` remains for a Grove without one, and the mod draws a header row then.
+- Grove root space: always created; it is the Grove's lead workspace (the mockup's Grove row). `open --no-root` remains for a Grove without one, and the mod draws a header row then.
 - Per-repo trunk spaces: not part of the Grove view; a trunk space is an ordinary space (nested under its repo's space by the shipped rule).
 - "New Grove" palette entry: none; the mods only read and render.

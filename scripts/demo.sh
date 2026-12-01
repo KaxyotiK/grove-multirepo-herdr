@@ -5,7 +5,7 @@
 #   scripts/demo.sh stop  [<dir>]   close the demo's spaces (grove-herdr close --forget)
 #
 # <dir> defaults to $TMPDIR/grove-herdr-demo. The workspace has a Grove config, two repos
-# and a Grove "thing" whose Trees are real git worktrees (frontend 2 commits ahead of its
+# and a Grove "checkout-retry" (a feature) whose Trees are real git worktrees (frontend 2 commits ahead of its
 # upstream). The agents are stand-ins: shells that report a status the way agents do
 # (OSC 7501) and then wait. Needs grove-herdr on PATH (npm link) and the Grove mods
 # installed and shown (grove-herdr install; herdr-app do layout.switch --name grove).
@@ -14,7 +14,7 @@ set -eu
 cmd=${1:-start}
 dir=${2:-${TMPDIR:-/tmp}/grove-herdr-demo}
 dir=${dir%/}
-grove=thing
+grove=${DEMO_GROVE:-checkout-retry}
 root="$dir/groves/$grove"
 
 agent() { # agent <space-id> <folder> <tab name> <status> <title>
@@ -48,8 +48,8 @@ if [ -f "$root/.grove-herdr/projection.json" ]; then
   exit 1
 fi
 
-if [ ! -d "$dir/.grove" ]; then
-  mkdir -p "$dir/.grove" "$dir/repos" "$dir/remotes" "$root/trees"
+mkdir -p "$dir/.grove" "$dir/repos" "$dir/remotes" "$root/trees"
+if [ ! -f "$dir/.grove/config.json" ]; then
   cat >"$dir/.grove/config.json" <<'JSON'
 {
   "kind": "workspace",
@@ -65,20 +65,27 @@ if [ ! -d "$dir/.grove" ]; then
   "conventions": { "branch": "{branchPrefix}{grove}", "tree": "{grove}@{repo}" }
 }
 JSON
-  for repo in frontend backend; do
+fi
+# The repos once per workspace; this Grove's Trees once per Grove.
+for repo in frontend backend; do
+  if [ ! -d "$dir/repos/$repo" ]; then
     git init -q --bare "$dir/remotes/$repo.git"
     git init -q -b main "$dir/repos/$repo"
     git -C "$dir/repos/$repo" -c user.name=demo -c user.email=demo@example.invalid commit -q --allow-empty -m "start $repo"
     git -C "$dir/repos/$repo" remote add origin "$dir/remotes/$repo.git"
     git -C "$dir/repos/$repo" push -q origin main
+  fi
+  if [ ! -d "$root/trees/$grove@$repo" ]; then
     git -C "$dir/repos/$repo" push -q origin main:$grove
     git -C "$dir/repos/$repo" fetch -q origin
     git -C "$dir/repos/$repo" worktree add -q -b $grove "$root/trees/$grove@$repo" origin/$grove
-  done
-  for n in 1 2; do
-    git -C "$root/trees/$grove@frontend" -c user.name=demo -c user.email=demo@example.invalid commit -q --allow-empty -m "retry logic, part $n"
-  done
-fi
+    if [ "$repo" = frontend ]; then
+      for n in 1 2; do
+        git -C "$root/trees/$grove@frontend" -c user.name=demo -c user.email=demo@example.invalid commit -q --allow-empty -m "retry logic, part $n"
+      done
+    fi
+  fi
+done
 
 # Grove's record of the Grove: the mods show a Grove only when Grove has an active record.
 if [ ! -f "$dir/.grove/groves/$grove.json" ]; then
