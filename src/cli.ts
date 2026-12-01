@@ -34,7 +34,7 @@ Usage:
   grove-herdr status    [<grove-root>] [--all] [--json]
   grove-herdr close     [<grove-root>] [--dry-run] [--forget] [--json]
   grove-herdr run       [<grove-root>] --tree <tree> [--agent <name>] [--wait] [-- <agent args>...]
-  grove-herdr install   [--layout <name>] [--dry-run] [--json]
+  grove-herdr install   [--from <layout>] [--layout <name>] [--dry-run] [--json]
   grove-herdr uninstall [--dry-run] [--json]
   grove-herdr --version | --help
 
@@ -45,6 +45,7 @@ Options:
   --allow-destructive    sync: close spaces whose Tree is gone (never the Grove root's)
   --no-root              open/sync: do not create a space at the Grove root
   --forget               close: remove .grove-herdr after a verified close
+  --from <layout>        install: the layout to clone (default: main), e.g. your own
   --layout <name>        install: the Grove layout's name (default: grove)
   --dry-run              sync/close/install/uninstall: print the plan, change nothing
   --all                  status: also list spaces unrelated to this Grove
@@ -84,10 +85,11 @@ Hand one task to one agent in one Tree: opens the Grove first if needed, then a 
 that Tree's space runs "grove agent run <grove> --tree <tree> [--agent <name>] -- <args>",
 without moving the window. Everything after "--" reaches the agent verbatim. --wait blocks
 until the agent stops working (hc wait) and reports what hc said.`,
-  install: `grove-herdr install [--layout <name>] [--dry-run] [--json]
+  install: `grove-herdr install [--from <layout>] [--layout <name>] [--dry-run] [--json]
 
 Copy the grove-spaces and grove-agents mods into Herdr's mods/ folder and write a layout
-(default "grove") cloned from main whose Spaces and Agents blocks name them. Never
+(default "grove") cloned from --from (default main) whose Spaces and Agents blocks name
+them; the Agents block is the one with id "agents", whatever mod it shows. Never
 overwrites a file it did not write. Does not switch layout; it prints the command that does.`,
   uninstall: `grove-herdr uninstall [--dry-run] [--json]
 
@@ -101,6 +103,7 @@ interface Args {
   tree: string | null;
   agent: string | null;
   layout: string | null;
+  from: string | null;
   allowDestructive: boolean;
   forget: boolean;
   noRoot: boolean;
@@ -121,7 +124,7 @@ const ALLOWED: Record<string, string[]> = {
   status: ['--all', '--json'],
   close: ['--dry-run', '--forget', '--json'],
   run: ['--tree', '--agent', '--wait', '--no-root', '--json'],
-  install: ['--layout', '--dry-run', '--json'],
+  install: ['--from', '--layout', '--dry-run', '--json'],
   uninstall: ['--dry-run', '--json'],
 };
 
@@ -132,6 +135,7 @@ export function parseArgs(argv: string[]): Args {
     tree: null,
     agent: null,
     layout: null,
+    from: null,
     allowDestructive: false,
     forget: false,
     noRoot: false,
@@ -183,12 +187,14 @@ export function parseArgs(argv: string[]): Args {
         continue;
       case '--tree':
       case '--agent':
-      case '--layout': {
+      case '--layout':
+      case '--from': {
         const v = inline ?? argv[++i];
         if (v === undefined || v === '') throw new GroveHerdrError('E_USAGE', `${flag} needs a value`, { flag });
         seen.push(flag);
         if (flag === '--tree') a.tree = v;
         else if (flag === '--agent') a.agent = v;
+        else if (flag === '--from') a.from = v;
         else a.layout = v;
         continue;
       }
@@ -253,7 +259,7 @@ export async function main(argv: string[]): Promise<number> {
       case 'run':
         return await cmdRun(args);
       case 'install':
-        process.stdout.write(renderInstall(install({ home: appHome(), layout: args.layout ?? undefined, dryRun: args.dryRun, version: version() }), args.json));
+        process.stdout.write(renderInstall(install({ home: appHome(), layout: args.layout ?? undefined, from: args.from ?? undefined, dryRun: args.dryRun, version: version() }), args.json));
         return 0;
       case 'uninstall':
         process.stdout.write(renderInstall(await uninstall({ home: appHome(), dryRun: args.dryRun, client: new HerdrClient() }), args.json));

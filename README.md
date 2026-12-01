@@ -27,7 +27,7 @@ This is the mockup the mods were built to: https://claude.ai/artifact/HUGrSo9EuF
 ## The mods
 
 - **`grove-spaces`** is a copy of Herdr's shipped `spaces` sidebar (cloned from herdr-app 0.1.18) that nests each Tree space under its Grove root space. A space belongs to a Grove by its live folder: `<groves>/<g>/trees/<g>@<repo>` (or a subfolder) is a Tree of `<g>`, `<groves>/<g>` is its root, confirmed by the Grove workspace's `.grove/config.json` above it, so a customised `layout` or naming convention is followed. The Grove row carries the Grove leaf, "N repos" and a fold chevron; folded, it shows the Tree count and a dot for the most urgent state among its spaces (blocked > done > working > idle). Tree rows show the repo, branch icon, ahead/behind and their own state dot. With no root space open, a non-selectable Grove header heads the Trees. Repo-worktree nesting for every other space works as shipped.
-- **`grove-agents`** is a copy of the shipped `agents` list. Its default (priority) view has a MAIN section, one section per Grove (tagged "grove"), and a WORKTREES section, each split into Blocked / Done / Working / Idle; a folded section says how many are in its most urgent state ("1 blocked"). Rows in a Grove's section are named by their Tree's repo (the root's agents by the Grove's name). Its "Grouped by space" view merges a Grove's spaces into one group. Both views publish their order with `setAgentOrder`, so `agent.next` and `agent.select` follow what is drawn.
+- **`grove-agents`** is a copy of the shipped `agents` list. Like the `lanes` variant, both views are sectioned MAIN and WORKTREES (an agent whose pane folder is a linked worktree), with one section per Grove (tagged "grove") between them. In the priority view each section is split into Blocked / Done / Working / Idle, and a folded section says how many are in its most urgent state ("1 blocked"); in the grouped view MAIN and WORKTREES hold space groups and a Grove's section holds all its spaces' agents. Rows in a Grove's section are named by their Tree's repo (the root's agents by the Grove's name). Both views publish their order with `setAgentOrder`, so `agent.next` and `agent.select` follow what is drawn.
 
 Both read and render only; the one command they run is `space.move`, for ordering, as the shipped `spaces` mod does. They share one module, `mods/grove-spaces/grove.js`; Herdr loads a mod's modules only from its own folder, so `grove-agents` carries an identical copy (`npm run sync:mods`; a test fails if they differ). The mods do not need the CLI: a Grove whose spaces were opened by hand nests the same way.
 
@@ -39,7 +39,7 @@ grove-herdr sync      [<grove-root>] [--allow-destructive] [--dry-run] [--no-roo
 grove-herdr status    [<grove-root>] [--all] [--json]
 grove-herdr close     [<grove-root>] [--dry-run] [--forget] [--json]
 grove-herdr run       [<grove-root>] --tree <tree> [--agent <name>] [--wait] [-- <agent args>...]
-grove-herdr install   [--layout <name>] [--dry-run] [--json]
+grove-herdr install   [--from <layout>] [--layout <name>] [--dry-run] [--json]
 grove-herdr uninstall [--dry-run] [--json]
 ```
 
@@ -48,7 +48,7 @@ grove-herdr uninstall [--dry-run] [--json]
 - `sync` is the same pass, additive by default. A Tree whose folder is gone is `stale` and its space stays open; `--allow-destructive` closes it. The Grove root's space is never closed by `sync`.
 - `close` closes exactly the ledgered spaces by id, Trees before the root, verifies with `herdr-app ls` that they are gone, then clears the ledger (`--forget` removes `.grove-herdr`). Closing a space ends its terminals. Checkouts are never touched.
 - `run` opens the Grove if needed, then starts `grove agent run <grove> --tree <tree> [--agent <name>] -- <args>` in a new tab of that Tree's ledgered space (`tab.new … focus:false`). Everything after `--` reaches the agent verbatim. `--wait` blocks on `hc wait` and reports what it said. A named agent grove does not define is refused before Herdr is touched.
-- `install` copies both mods into `~/.config/herdr-app/mods/` (or `$HERDR_APP_HOME`) and writes a layout (default `grove`) cloned from `main` whose Spaces and Agents blocks name the Grove mods. It never overwrites a file it did not write and does not switch layout: it prints `herdr-app do layout.switch --name grove`. `ctrl-alt-shift-escape` always restores the default layout. `uninstall` removes only the files install wrote that are still unedited, and refuses while the Grove layout is shown.
+- `install` copies both mods into `~/.config/herdr-app/mods/` (or `$HERDR_APP_HOME`) and writes a layout (default `grove`) cloned from `--from` (default `main`; e.g. `--from lanes` for a personal layout) whose Spaces and Agents blocks name the Grove mods. The Agents block is the one with id `agents`, whatever mod it shows. It never overwrites a file it did not write and does not switch layout: it prints `herdr-app do layout.switch --name grove`. `ctrl-alt-shift-escape` always restores the default layout. `uninstall` removes only the files install wrote that are still unedited, and refuses while the Grove layout is shown.
 
 ### Ownership
 

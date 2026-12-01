@@ -66,25 +66,32 @@ function readManifest(home: string): Manifest | null {
   throw new GroveHerdrError('E_PRECONDITION', 'the grove-herdr install manifest is unreadable', { path: p }, 'inspect or remove it by hand, then retry');
 }
 
-/** Replace `{ "mod": "spaces" }` and `{ "mod": "agents" }` content with the Grove mods. */
-export function groveLayout(main: unknown): { layout: unknown; replaced: string[] } {
+/**
+ * Point a layout's Spaces and Agents blocks at the Grove mods: `{ "mod": "spaces" }` and
+ * `{ "mod": "agents" }` wherever they are, and whatever mod the block with id "agents" shows
+ * (a personal layout may put its own agents variant there, as `lanes` does).
+ */
+export function groveLayout(source: unknown): { layout: unknown; replaced: string[] } {
   const replaced: string[] = [];
-  const walk = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(walk);
+  const walk = (node: unknown, agentsBlock: boolean): unknown => {
+    if (Array.isArray(node)) return node.map((n) => walk(n, false));
     if (!node || typeof node !== 'object') return node;
+    const obj = node as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-      if (k === 'mod' && typeof v === 'string' && MOD_FOR[v]) {
-        out[k] = MOD_FOR[v];
-        replaced.push(v);
-      } else out[k] = walk(v);
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'mod' && typeof v === 'string' && (MOD_FOR[v] || agentsBlock)) {
+        const role = MOD_FOR[v] ? v : 'agents';
+        out[k] = MOD_FOR[role];
+        replaced.push(role);
+      } else if (k === 'content') out[k] = walk(v, obj.id === 'agents');
+      else out[k] = walk(v, false);
     }
     return out;
   };
-  return { layout: walk(main), replaced };
+  return { layout: walk(source, false), replaced };
 }
 
-function plannedFiles(home: string, layoutName: string): Map<string, string> {
+function plannedFiles(home: string, layoutName: string, from: string): Map<string, string> {
   const src = packagedModsDir();
   const files = new Map<string, string>();
   for (const mod of MODS) {
@@ -96,24 +103,24 @@ function plannedFiles(home: string, layoutName: string): Map<string, string> {
       files.set(join('mods', mod, f), readFileSync(p, 'utf8'));
     }
   }
-  const mainPath = join(home, 'layouts', 'main.json');
+  const mainPath = join(home, 'layouts', `${from}.json`);
   if (!existsSync(mainPath)) {
-    throw new GroveHerdrError('E_PRECONDITION', `Herdr's main layout is not at ${mainPath}`, { app_home: home }, 'open the Herdr app once so it writes its home, or set HERDR_APP_HOME');
+    throw new GroveHerdrError('E_PRECONDITION', `there is no layout "${from}" at ${mainPath}`, { app_home: home, from }, 'pass --from <layout> naming a file in layouts/, or open the Herdr app once so it writes its home');
   }
   let main: unknown;
   try {
     main = JSON.parse(readFileSync(mainPath, 'utf8'));
   } catch (e) {
-    throw new GroveHerdrError('E_PRECONDITION', 'Herdr\'s main layout is not valid JSON', { path: mainPath, cause: (e as Error).message });
+    throw new GroveHerdrError('E_PRECONDITION', `the layout "${from}" is not valid JSON`, { path: mainPath, cause: (e as Error).message });
   }
   const { layout, replaced } = groveLayout(main);
   for (const name of Object.keys(MOD_FOR)) {
     if (!replaced.includes(name)) {
       throw new GroveHerdrError(
         'E_PRECONDITION',
-        `Herdr's main layout has no "${name}" block for grove-herdr to replace`,
+        `the layout "${from}" has no ${name} block for grove-herdr to replace`,
         { path: mainPath, replaced },
-        'this herdr-app version lays out its sidebar differently; report it with the evidence',
+        `clone a layout that shows the Spaces and Agents lists (--from main), or report it with the evidence`,
       );
     }
   }
@@ -121,8 +128,12 @@ function plannedFiles(home: string, layoutName: string): Map<string, string> {
   return files;
 }
 
-export function install(o: { home: string; layout?: string; dryRun?: boolean; version: string }): InstallReport {
+export function install(o: { home: string; layout?: string; from?: string; dryRun?: boolean; version: string }): InstallReport {
   const layoutName = o.layout ?? DEFAULT_LAYOUT;
+  const from = o.from ?? 'main';
+  if (from === layoutName || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(from)) {
+    throw new GroveHerdrError('E_USAGE', `cannot clone the layout "${from}" as "${layoutName}"`, { from, layout: layoutName }, 'pass --from <an existing layout> different from --layout');
+  }
   if (!/^[a-z0-9][a-z0-9-]*$/.test(layoutName) || ['main', 'terminals', 'win98', 'lanes'].includes(layoutName)) {
     throw new GroveHerdrError('E_USAGE', `"${layoutName}" cannot be the Grove layout's name`, { layout: layoutName }, 'pick a new lower-case name, e.g. --layout grove');
   }
@@ -133,7 +144,7 @@ export function install(o: { home: string; layout?: string; dryRun?: boolean; ve
   if (manifest && manifest.layout !== layoutName) {
     throw new GroveHerdrError('E_PRECONDITION', `grove-herdr is installed with the layout "${manifest.layout}"`, { installed_layout: manifest.layout }, `run grove-herdr uninstall first, or pass --layout ${manifest.layout}`);
   }
-  const files = plannedFiles(o.home, layoutName);
+  const files = plannedFiles(o.home, layoutName, from);
   const recorded = manifest?.files ?? {};
 
   // Every check before the first write.
@@ -179,7 +190,7 @@ export function install(o: { home: string; layout?: string; dryRun?: boolean; ve
       schema: 1,
       version: o.version,
       layout: layoutName,
-      cloned_from: { layout: 'main' },
+      cloned_from: { layout: from },
       files: Object.fromEntries([...files].map(([rel, text]) => [rel, sha(text)])),
     };
     mkdirSync(dirname(join(o.home, MANIFEST)), { recursive: true });
