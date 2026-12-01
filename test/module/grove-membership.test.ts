@@ -9,6 +9,7 @@ import {
   mostUrgent,
   nestGroves,
   parseWorkspace,
+  parseGroveRecord,
   repoFromTree,
   sectionAgents,
   agentSection,
@@ -22,6 +23,8 @@ const CONFIG = JSON.stringify({
   conventions: { branch: '{branchPrefix}{grove}', tree: '{grove}@{repo}' },
 });
 const ws = parseWorkspace(CONFIG, W)!;
+const record = (name: string, state = 'active', trees: string[] = []) =>
+  JSON.stringify({ kind: 'grove', name, state, treeOrder: trees.map((tree) => ({ repositoryId: 'r', tree })) });
 
 test('both mods carry the same grove.js', () => {
   const a = readFileSync(new URL('../../mods/grove-spaces/grove.js', import.meta.url), 'utf8');
@@ -104,7 +107,7 @@ test('configCandidates walks from the folder to /', () => {
 
 test('GroveMembership answers undefined until loaded, then from the nearest config', async () => {
   const reads: string[] = [];
-  const files: Record<string, string> = { '/w/.grove/config.json': CONFIG };
+  const files: Record<string, string> = { '/w/.grove/config.json': CONFIG, '/w/.grove/groves/thing.json': record('thing') };
   const gm = new GroveMembership(async (path: string) => {
     reads.push(path);
     return files[path] ?? null;
@@ -126,7 +129,7 @@ test('GroveMembership answers undefined until loaded, then from the nearest conf
 test('GroveMembership keeps machines apart and re-reads after maxAge', async () => {
   let clock = 0;
   let text: string | null = null;
-  const gm = new GroveMembership(async (p: string, on: string | null) => (on === 'vps' && p === '/w/.grove/config.json' ? text : null), {
+  const gm = new GroveMembership(async (p: string, on: string | null) => (on !== 'vps' ? null : p === '/w/.grove/config.json' ? text : p === '/w/.grove/groves/g.json' ? record('g') : null), {
     maxAge: 100,
     now: () => clock,
   });
@@ -247,4 +250,41 @@ test('the agents list sections MAIN, WORKTREES, then each Grove, keeping urgency
   assert.equal(by.t2.prefix, 'backend');
   assert.equal(by.t4.prefix, 'thing');
   assert.equal(agentSection(thing, true).kind, 'grove', 'a Tree is a worktree too, but its Grove wins');
+});
+
+test('a folder in a Grove’s shape is a member only when Grove has an active record of that Grove', async () => {
+  const files: Record<string, string> = {
+    '/w/.grove/config.json': CONFIG,
+    '/w/.grove/groves/live.json': record('live', 'active', ['live@b', 'live@a']),
+    '/w/.grove/groves/old.json': record('old', 'archived'),
+    '/w/.grove/groves/liar.json': record('someone-else'),
+  };
+  const gm = new GroveMembership(async (p: string) => files[p] ?? null);
+  const at = async (f: string) => {
+    await gm.load(null, f);
+    return gm.lookup(null, f);
+  };
+  assert.equal((await at('/w/groves/live/trees/live@a'))?.order, 1, 'its place in treeOrder');
+  assert.equal(await at('/w/groves/ghost/trees/ghost@a'), null, 'no record: only the shape of a Grove');
+  assert.equal(await at('/w/groves/old/trees/old@a'), null, 'an archived Grove is not shown as one');
+  assert.equal(await at('/w/groves/liar'), null, 'a record must name its own Grove');
+});
+
+test('nestGroves lists a Grove’s Trees in Grove’s treeOrder', () => {
+  const m = (f: string, order: number | null) => ({ ...membership(f, ws)!, order });
+  const map: Record<string, any> = {
+    a: m('/w/groves/g/trees/g@alpha', 2),
+    b: m('/w/groves/g/trees/g@beta', 0),
+    c: m('/w/groves/g/trees/g@gamma', null),
+    d: m('/w/groves/g/trees/g@delta', 1),
+  };
+  const out = nestGroves([space('a'), space('b'), space('c'), space('d')], (r: any) => map[r.w.id]);
+  assert.deepEqual(out.filter((r: any) => r.w).map((r: any) => r.w.id), ['b', 'd', 'a', 'c']);
+});
+
+test('parseGroveRecord reads state and treeOrder, first mention wins', () => {
+  const r = parseGroveRecord(JSON.stringify({ kind: 'grove', name: 'g', state: 'active', treeOrder: [{ tree: 'g@a' }, { tree: 'g@a' }, { tree: 'g@b' }] }), 'g');
+  assert.deepEqual(r, { state: 'active', order: ['g@a', 'g@b'] });
+  assert.equal(parseGroveRecord('{', 'g'), null);
+  assert.equal(parseGroveRecord(JSON.stringify({ kind: 'workspace', name: 'g' }), 'g'), null);
 });

@@ -22,7 +22,7 @@ export interface World {
   mutations(): string[][];
 }
 
-export function makeWorld(opts: { grove?: string; repos?: string[]; config?: Record<string, unknown> | null; agents?: unknown } = {}): World {
+export function makeWorld(opts: { grove?: string; repos?: string[]; config?: Record<string, unknown> | null; agents?: unknown; record?: boolean } = {}): World {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'grove-herdr-')));
   const grove = opts.grove ?? 'thing';
   const workspace = join(dir, 'ws');
@@ -35,6 +35,10 @@ export function makeWorld(opts: { grove?: string; repos?: string[]; config?: Rec
       join(workspace, '.grove', 'config.json'),
       JSON.stringify(opts.config ?? { kind: 'workspace', layout: { groves: 'groves/{grove}', trees: 'groves/{grove}/trees/{tree}' }, conventions: { tree: '{grove}@{repo}' } }),
     );
+  }
+  if (opts.config !== null && opts.record !== false) {
+    mkdirSync(join(workspace, '.grove', 'groves'), { recursive: true });
+    writeFileSync(join(workspace, '.grove', 'groves', `${grove}.json`), JSON.stringify({ kind: 'grove', name: grove, state: 'active', treeOrder: [] }));
   }
   const appHome = join(dir, 'herdr-home');
   mkdirSync(join(appHome, 'layouts'), { recursive: true });

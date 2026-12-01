@@ -34,6 +34,19 @@ export interface Grove {
   skipped: string[];
   /** The workspace config that decided the layout, or null for Grove's defaults. */
   config: string | null;
+  /** Grove's record of this Grove (`.grove/groves/<grove>.json`): its state, or null when absent or unreadable. */
+  record: string | null;
+}
+
+/** Grove's record of a Grove next to its workspace config: `active`, `archived`, or null. */
+export function recordState(config: string | null, grove: string): string | null {
+  if (!config) return null;
+  try {
+    const raw = JSON.parse(readFileSync(join(dirname(config), 'groves', `${grove}.json`), 'utf8')) as { kind?: unknown; name?: unknown; state?: unknown };
+    return raw.kind === 'grove' && raw.name === grove && typeof raw.state === 'string' ? raw.state : null;
+  } catch {
+    return null;
+  }
 }
 
 interface Layout {
@@ -157,7 +170,7 @@ export function readGroveFromDisk(groveRoot: string): Grove {
   };
   walk(root, 0, { grove: name });
   trees.sort((a, b) => a.name.localeCompare(b.name));
-  return { name, root, trees, skipped, config: layout.config };
+  return { name, root, trees, skipped, config: layout.config, record: recordState(layout.config, name) };
 }
 
 export interface GroveAgent {
