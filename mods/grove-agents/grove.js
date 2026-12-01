@@ -1,0 +1,231 @@
+// Grove membership, shared by the grove-spaces and grove-agents mods.
+//
+// A space belongs to a Grove by the shape of its live folder, confirmed by the Grove
+// workspace's own `.grove/config.json` above it: a folder matching `layout.trees`
+// (default groves/{grove}/trees/{tree}) is a Tree of that Grove, and one matching
+// `layout.groves` (default groves/{grove}) is the Grove's root. No labels, no extra
+// state, nothing written.
+//
+// Pure: it imports nothing from "herdr", so Node tests load it, and the mods hand it a
+// file reader. Herdr loads a mod's modules only from that mod's folder, so grove-agents
+// carries a byte-identical copy of this file; mods/grove-spaces/grove.js is canonical
+// (`npm run sync:mods` copies it, and a test fails when the copies differ).
+
+export const DEFAULT_LAYOUT = Object.freeze({ groves: "groves/{grove}", trees: "groves/{grove}/trees/{tree}" });
+export const DEFAULT_TREE_NAME = "{grove}@{repo}";
+// The app's own rule: a space's status is its most urgent agent's.
+export const RANK = Object.freeze({ blocked: 4, done: 3, working: 2, idle: 1 });
+
+const parts = (path) => String(path).split("/").filter(Boolean);
+const token = (segment) => /^\{([A-Za-z][A-Za-z0-9]*)\}$/.exec(segment)?.[1] ?? null;
+
+export function mostUrgent(statuses) {
+  return statuses.reduce((top, s) => ((RANK[s] ?? 0) > (RANK[top] ?? 0) ? s : top), null);
+}
+
+// Where a space is now: its first terminal's live folder, else where it was made.
+// `ps`: panes(), read once by the caller.
+export function spacePlace(space, ps) {
+  const tabs = new Set((space.tabs ?? []).map((t) => t.id));
+  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || space.folder;
+}
+
+// Every `.grove/config.json` that could hold the workspace a folder is in, nearest first.
+export function configCandidates(folder) {
+  if (typeof folder !== "string" || !folder.startsWith("/")) return [];
+  const p = parts(folder);
+  const out = [];
+  for (let n = p.length; n >= 0; n--) out.push(`/${[...p.slice(0, n), ".grove", "config.json"].join("/")}`);
+  return out;
+}
+
+// A workspace config's text as the templates membership needs, or null when it is not a
+// Grove workspace config this module understands. `root`: the folder holding `.grove`.
+export function parseWorkspace(text, root) {
+  let raw;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (raw.kind !== undefined && raw.kind !== "workspace") return null;
+  const layout = raw.layout && typeof raw.layout === "object" ? raw.layout : {};
+  const groves = parts(typeof layout.groves === "string" ? layout.groves : DEFAULT_LAYOUT.groves);
+  const trees = parts(typeof layout.trees === "string" ? layout.trees : DEFAULT_LAYOUT.trees);
+  const treeName = typeof raw.conventions?.tree === "string" ? raw.conventions.tree : DEFAULT_TREE_NAME;
+  if (!groves.map(token).includes("grove") || !trees.map(token).includes("tree")) return null;
+  // Grove itself refuses a layout whose Trees are not nested under their Grove.
+  if (trees.length <= groves.length || groves.some((s, i) => trees[i] !== s)) return null;
+  return { root: `/${parts(root).join("/")}`, groves, trees, treeName };
+}
+
+// The workspace a config path describes: its folder is the one holding `.grove`.
+export function workspaceRootOf(configPath) {
+  return configPath.replace(/\/\.grove\/config\.json$/, "") || "/";
+}
+
+function match(rel, template) {
+  if (rel.length < template.length) return null;
+  const values = {};
+  for (let i = 0; i < template.length; i++) {
+    const t = token(template[i]);
+    if (t) values[t] = rel[i];
+    else if (template[i] !== rel[i]) return null;
+  }
+  return values;
+}
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// The repo half of a Tree's name under the naming convention ("{grove}@{repo}"), or null
+// when the name does not follow it (Grove reports such a folder as loose content).
+export function repoFromTree(tree, grove, treeName = DEFAULT_TREE_NAME) {
+  if (!treeName.includes("{repo}")) return tree;
+  const pattern = treeName.split(/(\{grove\}|\{repo\})/).map((piece) =>
+    piece === "{grove}" ? escape(grove) : piece === "{repo}" ? "(.+)" : escape(piece)).join("");
+  return new RegExp(`^${pattern}$`).exec(tree)?.[1] ?? null;
+}
+
+// Which Grove a folder belongs to under one workspace, or null.
+//   { kind: "tree", grove, tree, repo, groveRoot, key }  inside a Tree (its subfolders too)
+//   { kind: "root", grove, groveRoot, key }              in the Grove root, outside its Trees
+// `machine` keeps two machines' same-named Groves apart in `key`.
+export function membership(folder, ws, machine = null) {
+  if (!ws || typeof folder !== "string") return null;
+  const p = parts(folder), root = parts(ws.root);
+  if (p.length < root.length || root.some((s, i) => p[i] !== s)) return null;
+  const rel = p.slice(root.length);
+  const grovePath = (grove) => `/${[...root, ...ws.groves.map((s) => (token(s) === "grove" ? grove : s))].join("/")}`;
+  const key = (grove) => JSON.stringify([machine ?? null, ws.root, grove]);
+  const tree = match(rel, ws.trees);
+  if (tree?.grove && tree.tree) {
+    const repo = tree.repo ?? repoFromTree(tree.tree, tree.grove, ws.treeName);
+    if (repo) return { kind: "tree", grove: tree.grove, tree: tree.tree, repo, groveRoot: grovePath(tree.grove), key: key(tree.grove) };
+    return null;
+  }
+  const root_ = match(rel, ws.groves);
+  if (root_?.grove) return { kind: "root", grove: root_.grove, groveRoot: grovePath(root_.grove), key: key(root_.grove) };
+  return null;
+}
+
+// Reads and caches workspace configs. `read(path, machine)` resolves with the file's text or
+// null when absent (the mods pass Herdr's readTextFile). Lookups are synchronous and answer
+// from the cache; `load` fills it. A config is read again after `maxAge` ms, so a changed
+// layout is picked up without a restart.
+export class GroveMembership {
+  constructor(read, { maxAge = 60000, now = () => Date.now() } = {}) {
+    this.read = read;
+    this.maxAge = maxAge;
+    this.now = now;
+    this.files = new Map(); // JSON([machine, path]) -> { ws: parsed | null, at } ; absent: never read
+    this.loading = new Set();
+  }
+
+  // The member a folder is, null when it is in no Grove, undefined while its configs load.
+  lookup(machine, folder) {
+    for (const path of configCandidates(folder)) {
+      const entry = this.files.get(JSON.stringify([machine ?? null, path]));
+      if (!entry) return undefined;
+      // The nearest workspace decides: a Grove workspace inside another is its own.
+      if (entry.ws) return membership(folder, entry.ws, machine);
+    }
+    return null;
+  }
+
+  due(machine, folder) {
+    const now = this.now();
+    return configCandidates(folder).filter((path) => {
+      const k = JSON.stringify([machine ?? null, path]);
+      const entry = this.files.get(k);
+      return !this.loading.has(k) && (!entry || now - entry.at > this.maxAge);
+    });
+  }
+
+  // Whether `load` has anything to read for this folder (cheap; call it before spawning).
+  needs(machine, folder) {
+    return this.due(machine, folder).length > 0;
+  }
+
+  // Reads every config `folder` could depend on that is missing or old. Resolves with
+  // true when anything it knew changed (the caller redraws then).
+  async load(machine, folder) {
+    const due = this.due(machine, folder);
+    if (!due.length) return false;
+    let changed = false;
+    await Promise.all(due.map(async (path) => {
+      const k = JSON.stringify([machine ?? null, path]);
+      this.loading.add(k);
+      let ws = null;
+      try {
+        const text = await this.read(path, machine ?? null);
+        ws = text == null ? null : parseWorkspace(text, workspaceRootOf(path));
+      } catch {
+        // Unreadable (a machine away): not a Grove for now, asked again after maxAge.
+        ws = null;
+      }
+      this.loading.delete(k);
+      const before = this.files.get(k);
+      if (!before || JSON.stringify(before.ws) !== JSON.stringify(ws)) changed = true;
+      this.files.set(k, { ws, at: this.now() });
+    }));
+    return changed;
+  }
+}
+
+// The Spaces sidebar's Grove step. `rows`: the sidebar's ordered rows ({ w, ... }), Grove
+// members left un-nested by the repo step. `memberOf(row)`: its membership or null.
+// Each Grove's rows are gathered at the place of its first row: the Grove root space as the
+// Grove row (or a header row when no root space is open), then its other spaces as children
+// (`tree` carries the tree lines, as for worktrees). Every other row keeps its place.
+export function nestGroves(rows, memberOf) {
+  const members = rows.map((r) => memberOf(r) ?? null);
+  const byKey = new Map();
+  rows.forEach((r, i) => {
+    const m = members[i];
+    if (!m) return;
+    if (!byKey.has(m.key)) byKey.set(m.key, []);
+    byKey.get(m.key).push({ r, m });
+  });
+  const out = [];
+  const done = new Set();
+  rows.forEach((r, i) => {
+    const m = members[i];
+    if (!m) { out.push(r); return; }
+    if (done.has(m.key)) return;
+    done.add(m.key);
+    const all = byKey.get(m.key);
+    const lead = all.find((x) => x.m.kind === "root") ?? null;
+    const kids = all.filter((x) => x !== lead);
+    const repos = new Set(all.filter((x) => x.m.kind === "tree").map((x) => x.m.repo));
+    const grove = {
+      key: m.key,
+      name: m.grove,
+      root: m.groveRoot,
+      repos: repos.size,
+      status: mostUrgent(all.map((x) => x.r.w?.status ?? null)),
+      machine: r.w?.machine ?? null,
+    };
+    out.push(lead ? { ...lead.r, tree: null, grove, member: lead.m } : { header: true, grove, w: null, machine: grove.machine });
+    kids.forEach((x, n) => out.push({ ...x.r, tree: n === kids.length - 1 ? "└─" : "├─", groveKey: m.key, member: x.m }));
+  });
+  return out;
+}
+
+// The Agents list's Grove step, for the grouped view: agents of one Grove's spaces next to
+// each other, at the place of the first, everything else in order. Returns the new list and
+// each agent's group: { id, label, prefix } where prefix is the Tree's repo (or the Grove's
+// name for the root's agents), null outside a Grove.
+export function groupAgents(list, memberOfSpace) {
+  const info = new Map();
+  for (const a of list) {
+    const m = memberOfSpace(a.space) ?? null;
+    info.set(a.address, m
+      ? { id: `grove-${m.key}`, label: m.grove, prefix: m.kind === "tree" ? m.repo : m.grove }
+      : { id: `sp-${a.space}`, label: a.space_name || "", prefix: null });
+  }
+  const order = [];
+  const buckets = new Map();
+  for (const a of list) {
+    const id = info.get(a.address).id;
+    if (!buckets.has(id)) { buckets.set(id, []); order.push(id); }
+    buckets.get(id).push(a);
+  }
+  return { list: order.flatMap((id) => buckets.get(id)), info };
+}
