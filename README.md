@@ -14,14 +14,15 @@ Spaces
 
 Agents
   ▾ MAIN 4
-  ▾ THING 3                      grove
+  ▾ WORKTREES 1
+  ── GROVES ──
+  ▾ thing 3
       Blocked 1
         backend  · Approve migration?
       Working 1
         frontend · Port retry logic to v2
       Idle 1
         thing    · Lead across repos
-  ▾ WORKTREES 1
 ```
 
 This is the mockup the mods were built to: https://claude.ai/artifact/HUGrSo9EuFpGxV3ukzC1WL (private).
@@ -29,7 +30,7 @@ This is the mockup the mods were built to: https://claude.ai/artifact/HUGrSo9EuF
 ## The mods
 
 - **`grove-spaces`** is a copy of Herdr's shipped `spaces` sidebar (cloned from herdr-app 0.1.18) that nests each Tree space under its Grove root space, and lists the Groves apart from the other spaces under a GROVES section, as the Agents list does. A space belongs to a Grove by its live folder: `<groves>/<g>/trees/<g>@<repo>` (or a subfolder) is a Tree of `<g>`, `<groves>/<g>` is its root, confirmed by the Grove workspace's `.grove/config.json` above it, so a customised `layout` or naming convention is followed. The Grove row carries the Grove leaf, "N repos" and a fold chevron; folded, it shows the Tree count and a dot for the most urgent state among its spaces (blocked > done > working > idle). Tree rows show the repo, branch icon, ahead/behind and their own state dot. With no root space open, a non-selectable Grove header heads the Trees. Repo-worktree nesting for every other space works as shipped.
-- **`grove-agents`** is a copy of the shipped `agents` list. Like the `lanes` variant, both views are sectioned MAIN and WORKTREES (an agent whose pane folder is a linked worktree), with one section per Grove (tagged "grove") between them. In the priority view each section is split into Blocked / Done / Working / Idle, and a folded section says how many are in its most urgent state ("1 blocked"); in the grouped view MAIN and WORKTREES hold space groups and a Grove's section holds all its spaces' agents. Rows in a Grove's section are named by their Tree's repo (the root's agents by the Grove's name). Both views publish their order with `setAgentOrder`, so `agent.next` and `agent.select` follow what is drawn.
+- **`grove-agents`** is a copy of the shipped `agents` list. Like the `lanes` variant, both views are sectioned MAIN and WORKTREES (an agent whose pane folder is a linked worktree), and the Groves follow under the same GROVES divider as the Spaces list, one section per Grove with the Grove leaf. In the priority view each section is split into Blocked / Done / Working / Idle, and a folded section says how many are in its most urgent state ("1 blocked"); in the grouped view MAIN and WORKTREES hold space groups and a Grove's section holds all its spaces' agents. Rows in a Grove's section are named by their Tree's repo (the root's agents by the Grove's name). Both views publish their order with `setAgentOrder`, so `agent.next` and `agent.select` follow what is drawn.
 
 Both read and render only; the one command they run is `space.move`, for ordering, as the shipped `spaces` mod does. They share one module, `mods/grove-spaces/grove.js`; Herdr loads a mod's modules only from its own folder, so `grove-agents` carries an identical copy (`npm run sync:mods`; a test fails if they differ). The mods do not need the CLI: a Grove whose spaces were opened by hand nests the same way.
 

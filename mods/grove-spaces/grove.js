@@ -240,8 +240,8 @@ export function groupAgents(list, memberOfSpace) {
   return { list: order.flatMap((id) => buckets.get(id)), info };
 }
 
-// The Agents list's default (priority) view: sections MAIN, then one per Grove, then
-// WORKTREES, each keeping the list's order (most urgent first) inside it. `sectionOf(a)`:
+// The Agents list's sections: MAIN, WORKTREES, then one per Grove (the Groves come last, apart
+// from the rest, as in the Spaces list), each keeping the list's order inside it. `sectionOf(a)`:
 // { id, label, kind: "main" | "grove" | "worktrees", prefix }. Returns the regrouped list
 // (for setAgentOrder) and the sections, each with its agents.
 export function sectionAgents(list, sectionOf) {
@@ -252,7 +252,7 @@ export function sectionAgents(list, sectionOf) {
     if (!sections.has(s.id)) sections.set(s.id, { id: s.id, label: s.label, kind: s.kind, members: [] });
     sections.get(s.id).members.push(a);
   }
-  const weight = { main: 0, grove: 1, worktrees: 2 };
+  const weight = { main: 0, worktrees: 1, grove: 2 };
   const ordered = [...sections.values()].sort((x, y) => weight[x.kind] - weight[y.kind]);
   return { list: ordered.flatMap((s) => s.members), sections: ordered };
 }
