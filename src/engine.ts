@@ -210,6 +210,10 @@ export async function closeProjection(opts: CloseOptions): Promise<Report> {
   } else {
     new LedgerWriter(grove.root, ledger).clearProjection();
   }
+  // The report describes the world after the close: what it closed is `closed` now.
+  const closedIds = new Set(applied.map((a) => a.space_id));
+  for (const item of report.plan.items) if (item.space_id && closedIds.has(item.space_id)) item.classification = 'closed';
+  report.plan.summary = summarise(report.plan.items);
   report.applied = applied;
   return report;
 }

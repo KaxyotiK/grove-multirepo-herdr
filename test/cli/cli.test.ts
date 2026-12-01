@@ -132,6 +132,8 @@ test('close closes the ledgered Trees before the root, by id, verifies, then cle
   assert.deepEqual(w.state().spaces.map((x: any) => x.id), ['other']);
   assert.deepEqual(w.ledger().trees, {});
   assert.equal(w.ledger().root_space_id, null);
+  assert.equal(r.json.summary.closed, 3, 'the report describes the world after the close');
+  assert.equal(r.json.summary.present, 0);
   assert.ok(existsSync(join(w.groveRoot, 'trees', 'thing@frontend')), 'checkouts are never touched');
 });
 
@@ -278,4 +280,16 @@ test('install --from clones a personal layout and replaces whatever its agents b
   const layout = JSON.parse(readFileSync(join(w.appHome, 'layouts', 'grove.json'), 'utf8'));
   assert.deepEqual(layout.children.map((c: any) => c.content.mod), ['grove-spaces', 'grove-agents', 'files']);
   assert.equal(w.run('install', '--from', 'nope', '--layout', 'grove2').status, 12);
+});
+
+test('sync and run keep a Grove opened with --no-root without a root space; open adds it', () => {
+  const w = makeWorld();
+  w.run('open', w.groveRoot, '--no-root');
+  assert.deepEqual(w.run('status', w.groveRoot, '--json').json.actions, [], 'status agrees with sync');
+  assert.equal(w.run('sync', w.groveRoot).status, 0);
+  assert.equal(w.run('run', w.groveRoot, '--tree', 'frontend').status, 0);
+  assert.equal(w.ledger().root_space_id, null);
+  assert.equal(w.mutations().filter((c) => c[2] === 'space.new').length, 2);
+  assert.equal(w.run('open', w.groveRoot).status, 0);
+  assert.ok(w.ledger().root_space_id, 'an explicit open adds the root');
 });

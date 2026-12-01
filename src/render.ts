@@ -29,7 +29,7 @@ export interface Launch {
   waited?: Record<string, unknown>;
 }
 
-const ORDER: Classification[] = ['present', 'missing', 'stale', 'foreign', 'ignore'];
+const ORDER: Classification[] = ['present', 'missing', 'stale', 'closed', 'foreign', 'ignore'];
 
 export function renderJson(r: Report): string {
   return `${JSON.stringify(
@@ -92,6 +92,8 @@ function evidenceFor(i: Item): string {
       return i.reason === 'space_not_found' ? '—  the ledgered space no longer exists' : '—  never projected';
     case 'stale':
       return `${id}  tree no longer on disk`;
+    case 'closed':
+      return `${id}  closed`;
     case 'foreign':
       return `${id}  "${i.space_name ?? ''}" at ${i.folder ?? '?'}, not in ledger`;
     default:
