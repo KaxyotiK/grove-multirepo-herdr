@@ -1,6 +1,8 @@
 # grove-herdr
 
-Project a Grove and its Trees into the [Herdr](https://herdr.dev) desktop app (herdr-app on herdr-core): the Grove as the parent space, one child space per Tree (one per repository), and the Grove's agents grouped together. It ships two Herdr mods (`grove-spaces`, `grove-agents`) and the `grove-herdr` CLI.
+Project a [Grove](https://github.com/KaxyotiK/grove-multirepo) and its Trees into the [Herdr](https://herdr.dev) desktop app (herdr-app on herdr-core): the Grove as the parent space, one child space per Tree (one per repository), and the Grove's agents grouped together. It ships two Herdr mods (`grove-spaces`, `grove-agents`) and the `grove-herdr` CLI.
+
+[Grove](https://github.com/KaxyotiK/grove-multirepo) (`grove-multirepo` on npm) is the workspace-local multi-repo worktree manager this builds on: a Grove is one unit of work across several repositories, with one worktree (a Tree) per repository.
 
 This is the Herdr counterpart of [grove-multirepo-cmux](https://github.com/KaxyotiK/grove-multirepo-cmux). Grove is the source of truth; this wrapper does no Git work of its own and never removes a checkout. It lives outside the Grove CLI because Grove's constitution (§III, §VI) excludes sockets, remote control of agent sessions, and projection code from the CLI runtime. It targets the new Herdr app, not the older `herdr` 0.9.x terminal multiplexer.
 
