@@ -32,7 +32,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.json",
+    "build": "npm run clean && tsc -p tsconfig.json && chmod +x dist/cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test 'test/module/*.test.ts' 'test/cli/*.test.ts'",
     "verify": "npm run typecheck && npm run build && npm test",

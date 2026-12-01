@@ -165,6 +165,12 @@ export interface GroveAgent {
   available: boolean;
 }
 
+export interface GroveAgents {
+  agents: GroveAgent[];
+  /** The default agent where grove would run (a name), null for none, undefined when not said. */
+  default: string | null | undefined;
+}
+
 export class GroveRunner {
   readonly bin: string;
 
@@ -178,7 +184,7 @@ export class GroveRunner {
    * becomes a refusal. One case throws: an absolute GROVE_BIN that does not exist cannot
    * resolve differently in the terminal the agent runs in.
    */
-  async listAgents(cwd: string): Promise<GroveAgent[] | null> {
+  async listAgents(cwd: string): Promise<GroveAgents | null> {
     let stdout: string;
     try {
       const res = await execFileAsync(this.bin, ['--json', 'agent', 'ls'], { cwd, env: process.env, maxBuffer: 8 * 1024 * 1024 });
@@ -195,12 +201,14 @@ export class GroveRunner {
       return null;
     }
     try {
-      const parsed = JSON.parse(stdout.trim()) as { agents?: unknown };
+      const parsed = JSON.parse(stdout.trim()) as { agents?: unknown; default?: unknown };
       if (!Array.isArray(parsed.agents)) return null;
-      return parsed.agents.flatMap((a) => {
+      const agents = parsed.agents.flatMap((a) => {
         const o = a as Record<string, unknown>;
         return typeof o.name === 'string' ? [{ name: o.name, available: o.available !== false }] : [];
       });
+      // `default` absent means this grove does not say; only an explicit null is "none".
+      return { agents, default: typeof parsed.default === 'string' ? parsed.default : parsed.default === null ? null : undefined };
     } catch {
       return null;
     }

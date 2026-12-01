@@ -15,6 +15,12 @@ test('--version prints the package version', () => {
   assert.equal(r.stdout.trim(), pkg.version);
 });
 
+test('the built binary runs on its own, as npm link and npm install -g run it', () => {
+  const r = spawnSync(CLI, ['--version'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.error?.message ?? r.stderr);
+  assert.equal(r.stdout.trim(), pkg.version);
+});
+
 test('an unknown command or misplaced flag is a usage error', () => {
   assert.equal(bare('frobnicate').status, 2);
   assert.equal(bare('open', '--allow-destructive').status, 2, 'open never closes, so the flag is refused');
@@ -292,4 +298,14 @@ test('sync and run keep a Grove opened with --no-root without a root space; open
   assert.equal(w.mutations().filter((c) => c[2] === 'space.new').length, 2);
   assert.equal(w.run('open', w.groveRoot).status, 0);
   assert.ok(w.ledger().root_space_id, 'an explicit open adds the root');
+});
+
+test('run refuses an unknown Tree, or no agent with no default, before touching Herdr', () => {
+  const w = makeWorld({ agents: { agents: [{ name: 'claude', available: true }], default: null } });
+  assert.equal(w.run('run', w.groveRoot, '--tree', 'nope').status, 2);
+  const r = w.run('run', w.groveRoot, '--tree', 'frontend');
+  assert.equal(r.status, 12);
+  assert.match(r.stderr, /no default agent/);
+  assert.deepEqual(w.mutations(), [], 'nothing was opened on the way to no');
+  assert.equal(w.run('run', w.groveRoot, '--tree', 'frontend', '--agent', 'claude').status, 0);
 });
