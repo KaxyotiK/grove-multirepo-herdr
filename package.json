@@ -1,6 +1,6 @@
 {
   "name": "grove-multirepo-herdr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Project a Grove and its Trees into the Herdr app: two sidebar mods and the grove-herdr CLI",
   "license": "MIT",
   "author": "KaxyotiK",
